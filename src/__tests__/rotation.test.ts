@@ -12,6 +12,7 @@ import {
   plannedWeeksBefore,
   weeksRunBy,
   leadsCurrentOrLater,
+  slippedIn,
 } from '../lib/rotation';
 import { weekKey } from '../lib/week';
 import type { MeetingRecord, TermBreakRecord, UserRecord, WeekLeadRecord } from '../lib/db/schema';
@@ -41,7 +42,7 @@ function user(
   };
 }
 
-function meeting(id: string, start: string, host = '', status = 'scheduled'): MeetingRecord {
+function meeting(id: string, start: string, host = '', status = 'scheduled', owner = ''): MeetingRecord {
   return {
     id,
     created_at: start,
@@ -55,7 +56,7 @@ function meeting(id: string, start: string, host = '', status = 'scheduled'): Me
     meet_link: '',
     status,
     recurrence_rule: '',
-    owner_id: '',
+    owner_id: owner,
     notes: '',
     google_event_id: '',
     google_calendar_owner_id: '',
@@ -253,47 +254,95 @@ describe('meetingsInWeek', () => {
 });
 
 describe('activeWeekKey', () => {
+  // 2026-W38 is Mon 14 - Sun 20 Sep; stu1 leads it.
+  const leads = [lead('2026-W38', 'stu1'), lead('2026-W02', 'stu2')];
+  const byLead = (id: string, start: string, status = 'scheduled') => meeting(id, start, '', status, 'stu1');
+  const nextLabDay = new Date('2026-09-17T02:00:00.000Z'); // Thu 17th, 09:00 lab time
+
   it('is the plain calendar week when there is no meeting', () => {
     const now = new Date('2026-09-16T10:00:00.000Z'); // Wed, 17:00 in the lab, still 2026-W38
-    expect(activeWeekKey([], now)).toBe(weekKey(now));
+    expect(activeWeekKey([], leads, now)).toBe(weekKey(now));
   });
 
-  it('does not roll over on the same lab day a meeting ends', () => {
-    const meetings = [meeting('wed', '2026-09-16T09:00:00.000Z')]; // ends 16:00 lab time
+  it("does not roll over on the same lab day the lead's meeting ends", () => {
+    const meetings = [byLead('wed', '2026-09-16T09:00:00.000Z')]; // ends 16:00 lab time
     const sameLabDay = new Date('2026-09-16T10:00:00.000Z'); // 17:00 lab time, still the 16th
-    expect(activeWeekKey(meetings, sameLabDay)).toBe('2026-W38');
+    expect(activeWeekKey(meetings, leads, sameLabDay)).toBe('2026-W38');
   });
 
-  it('rolls onto the next week the lab day after the meeting ends', () => {
-    const meetings = [meeting('wed', '2026-09-16T09:00:00.000Z')]; // 2026-W38
-    const nextLabDay = new Date('2026-09-17T02:00:00.000Z'); // 09:00 lab time on the 17th
-    expect(activeWeekKey(meetings, nextLabDay)).toBe('2026-W39');
+  it("rolls onto the next week the lab day after the lead's meeting ends", () => {
+    const meetings = [byLead('wed', '2026-09-16T09:00:00.000Z')];
+    expect(activeWeekKey(meetings, leads, nextLabDay)).toBe('2026-W39');
   });
 
   it('ignores a meeting that has not happened yet', () => {
-    const meetings = [meeting('future', '2026-09-23T09:00:00.000Z')]; // next week, still ahead
+    const meetings = [meeting('future', '2026-09-23T09:00:00.000Z', '', 'scheduled', 'stu1')]; // next week
     const now = new Date('2026-09-16T10:00:00.000Z');
-    expect(activeWeekKey(meetings, now)).toBe('2026-W38');
+    expect(activeWeekKey(meetings, [...leads, lead('2026-W39', 'stu1')], now)).toBe('2026-W38');
   });
 
   it('ignores a cancelled meeting even once its grace day has passed', () => {
-    const meetings = [meeting('off', '2026-09-16T09:00:00.000Z', '', 'cancelled')];
-    const nextLabDay = new Date('2026-09-17T02:00:00.000Z');
-    expect(activeWeekKey(meetings, nextLabDay)).toBe('2026-W38');
+    const meetings = [byLead('off', '2026-09-16T09:00:00.000Z', 'cancelled')];
+    expect(activeWeekKey(meetings, leads, nextLabDay)).toBe('2026-W38');
   });
 
   it('never falls behind the calendar week, however old a graced meeting is', () => {
-    const meetings = [meeting('old', '2026-01-05T09:00:00.000Z')]; // long-past week
+    const meetings = [meeting('old', '2026-01-05T09:00:00.000Z', '', 'scheduled', 'stu2')]; // long-past week
     const now = new Date('2026-09-16T10:00:00.000Z');
-    expect(activeWeekKey(meetings, now)).toBe(weekKey(now));
+    expect(activeWeekKey(meetings, leads, now)).toBe(weekKey(now));
   });
 
   it('is unaffected by the order meetings are read in', () => {
-    const recent = meeting('wed', '2026-09-16T09:00:00.000Z');
-    const old = meeting('old', '2026-01-05T09:00:00.000Z');
-    const nextLabDay = new Date('2026-09-17T02:00:00.000Z');
-    expect(activeWeekKey([old, recent], nextLabDay)).toBe('2026-W39');
-    expect(activeWeekKey([recent, old], nextLabDay)).toBe('2026-W39');
+    const recent = byLead('wed', '2026-09-16T09:00:00.000Z');
+    const old = meeting('old', '2026-01-05T09:00:00.000Z', '', 'scheduled', 'stu2');
+    expect(activeWeekKey([old, recent], leads, nextLabDay)).toBe('2026-W39');
+    expect(activeWeekKey([recent, old], leads, nextLabDay)).toBe('2026-W39');
+  });
+
+  // The 2026-12-01 case: last week's lead held their meeting on this week's
+  // Monday, and this week's lead meets on Friday.
+  it("does not roll on a meeting somebody else organised in the lead's week", () => {
+    const slippedIn = meeting('mon', '2026-09-14T03:00:00.000Z', '', 'scheduled', 'stu3');
+    expect(activeWeekKey([slippedIn], leads, new Date('2026-09-15T12:00:00.000Z'))).toBe('2026-W38');
+  });
+
+  it("rolls the lab day after the lead's own meeting, a slipped-in one notwithstanding", () => {
+    const slippedIn = meeting('mon', '2026-09-14T03:00:00.000Z', '', 'scheduled', 'stu3');
+    const friday = byLead('fri', '2026-09-18T03:00:00.000Z');
+    expect(activeWeekKey([slippedIn, friday], leads, new Date('2026-09-15T12:00:00.000Z'))).toBe('2026-W38');
+    // Saturday, the lab day after Friday's meeting: now it moves on.
+    expect(activeWeekKey([slippedIn, friday], leads, new Date('2026-09-19T02:00:00.000Z'))).toBe('2026-W39');
+  });
+
+  it('stays while another meeting of the week is still to come', () => {
+    const monday = byLead('mon', '2026-09-14T03:00:00.000Z');
+    const friday = meeting('fri', '2026-09-18T03:00:00.000Z', '', 'scheduled', 'stu3');
+    expect(activeWeekKey([monday, friday], leads, new Date('2026-09-15T12:00:00.000Z'))).toBe('2026-W38');
+    expect(activeWeekKey([monday, friday], leads, new Date('2026-09-19T02:00:00.000Z'))).toBe('2026-W39');
+  });
+
+  it('waits for the calendar when the week has no confirmed lead', () => {
+    const meetings = [byLead('wed', '2026-09-16T09:00:00.000Z')];
+    expect(activeWeekKey(meetings, [], nextLabDay)).toBe('2026-W38');
+  });
+});
+
+describe('slippedIn', () => {
+  const leads = [lead('2026-W37', 'stu1'), lead('2026-W38', 'stu2')];
+  const at = (owner: string, start = '2026-09-14T03:00:00.000Z') => meeting('m', start, '', 'scheduled', owner);
+
+  it("is last week's lead's meeting held in this week", () => {
+    expect(slippedIn(at('stu1'), leads)).toBe(true);
+  });
+
+  it("is not this week's lead's own meeting, nor anybody else's", () => {
+    expect(slippedIn(at('stu2'), leads)).toBe(false);
+    expect(slippedIn(at('root'), leads)).toBe(false);
+    expect(slippedIn(at(''), leads)).toBe(false);
+  });
+
+  it('is not when one person leads both weeks', () => {
+    expect(slippedIn(at('stu1'), [...leads.slice(0, 1), lead('2026-W38', 'stu1')])).toBe(false);
   });
 });
 
@@ -303,22 +352,22 @@ describe('agendaWeekKey', () => {
 
   it('is the active week when that week is a working one', () => {
     // Tue 29 Sep: the break starts on Thursday, so W40 is still a working week.
-    expect(agendaWeekKey([], breaks, new Date('2026-09-29T03:00:00.000Z'))).toBe('2026-W40');
+    expect(agendaWeekKey([], [], breaks, new Date('2026-09-29T03:00:00.000Z'))).toBe('2026-W40');
   });
 
   it('skips every break week to the first week back', () => {
-    expect(agendaWeekKey([], breaks, new Date('2026-10-06T03:00:00.000Z'))).toBe('2026-W43');
-    expect(agendaWeekKey([], breaks, new Date('2026-10-14T03:00:00.000Z'))).toBe('2026-W43');
+    expect(agendaWeekKey([], [], breaks, new Date('2026-10-06T03:00:00.000Z'))).toBe('2026-W43');
+    expect(agendaWeekKey([], [], breaks, new Date('2026-10-14T03:00:00.000Z'))).toBe('2026-W43');
   });
 
   it('skips the break when a meeting rolls the week into it', () => {
     // Meeting Wed 30 Sep; the next lab day rolls W40 over into the break.
-    const meetings = [meeting('wed', '2026-09-30T03:00:00.000Z')];
-    expect(agendaWeekKey(meetings, breaks, new Date('2026-10-01T03:00:00.000Z'))).toBe('2026-W43');
+    const meetings = [meeting('wed', '2026-09-30T03:00:00.000Z', '', 'scheduled', 'stu1')];
+    expect(agendaWeekKey(meetings, [lead('2026-W40', 'stu1')], breaks, new Date('2026-10-01T03:00:00.000Z'))).toBe('2026-W43');
   });
 
   it('is the active week when there are no breaks', () => {
-    expect(agendaWeekKey([], [], new Date('2026-10-06T03:00:00.000Z'))).toBe('2026-W41');
+    expect(agendaWeekKey([], [], [], new Date('2026-10-06T03:00:00.000Z'))).toBe('2026-W41');
   });
 });
 

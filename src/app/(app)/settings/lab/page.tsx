@@ -47,7 +47,7 @@ export default async function LabSettingsPage() {
     // A month back, so a wrong lead that already happened can be put right,
     // and two months ahead, which is as far as anybody agrees a swap. The
     // current week is the dashboard's, so the row marked here matches it.
-    const current = activeWeekKey(meetings);
+    const current = activeWeekKey(meetings, leads);
     const start = new Date(`${weekStartDate(current)}T12:00:00Z`);
     start.setUTCDate(start.getUTCDate() - 4 * 7);
     weeks = planWeekLeads(users, leads, breaks, weekKey(start), 4 + 1 + 8).map((week) => ({

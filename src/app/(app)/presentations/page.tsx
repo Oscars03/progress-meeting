@@ -40,8 +40,8 @@ export default async function PresentationsPage(props: {
   ]);
 
   // In a term break this is the week the lab comes back to -- see agendaWeekKey.
-  const rolledWeek = agendaWeekKey(meetings, breaks);
-  const currentBreak = week ? null : breakForWeek(breaks, activeWeekKey(meetings));
+  const rolledWeek = agendaWeekKey(meetings, initialLeads, breaks);
+  const currentBreak = week ? null : breakForWeek(breaks, activeWeekKey(meetings, initialLeads));
   const assignedAutomatically = await autoAssignWeekLead(rolledWeek);
   const leads = assignedAutomatically ? await SheetRepo.find<WeekLeadRecord>('week_leads') : initialLeads;
 

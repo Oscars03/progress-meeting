@@ -8,6 +8,7 @@ import type {
   TaskRecord,
   TopicRecord,
   UserRecord,
+  WeekLeadRecord,
   WidgetKeyRecord,
 } from './db/schema';
 import { widgetKeyFrom, widgetKeyMatches } from './widget-key';
@@ -60,16 +61,17 @@ export async function loadWidgetSummary(
     // Deactivating somebody has to switch their widget off too.
     if (!me || me.active !== true) return { response: unauthorized() };
 
-    const [meetings, topics, tasks, polls, slots, votes] = await Promise.all([
+    const [meetings, topics, tasks, polls, slots, votes, leads] = await Promise.all([
       SheetRepo.find<MeetingRecord>('meetings'),
       SheetRepo.find<TopicRecord>('topics').catch(() => []),
       SheetRepo.find<TaskRecord>('tasks').catch(() => []),
       SheetRepo.find<AvailabilityPollRecord>('availability_polls').catch(() => []),
       SheetRepo.find<AvailabilitySlotRecord>('availability_slots').catch(() => []),
       SheetRepo.find<AvailabilityVoteRecord>('availability_votes').catch(() => []),
+      SheetRepo.find<WeekLeadRecord>('week_leads').catch(() => []),
     ]);
 
-    const summary = buildWidgetSummary({ users, meetings, topics, tasks, polls, slots, votes }, me.id);
+    const summary = buildWidgetSummary({ users, meetings, topics, tasks, polls, slots, votes, leads }, me.id);
 
     // A widget refreshes every quarter hour or so, and every update writes an
     // audit row. Once a lab day is plenty to answer "is this key still in use?".
