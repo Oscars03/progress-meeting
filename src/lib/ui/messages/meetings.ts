@@ -183,7 +183,7 @@ export const meetings = defineMessages({
 
     'meeting.noTime': 'No time set',
     'meeting.delete': 'Delete this meeting',
-    'meeting.deleteConfirm': 'Deleted for good, with no way back',
+    'meeting.deleteConfirm': 'This can’t be undone.',
     'meeting.deleteYes': 'Yes, delete',
     'meeting.deleted': 'Meeting deleted',
     'meeting.eventCreator': 'the event creator',
