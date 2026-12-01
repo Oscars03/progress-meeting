@@ -40,12 +40,20 @@ function ColorSelect({ value, onChange }: { value: string; onChange: (v: string)
 }
 
 /** "Book into the next free weeks" -- on by default, so a new episode lands on the calendar in one tap. */
-function BookBox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+function BookBox({
+  checked,
+  onChange,
+  label = 'clips.form.book',
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label?: TranslationKey;
+}) {
   const { t } = usePrefs();
   return (
     <label className="flex items-start gap-2 text-sm text-gray-700">
       <input type="checkbox" className="mt-1 h-4 w-4" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{t('clips.form.book')}</span>
+      <span>{t(label)}</span>
     </label>
   );
 }
@@ -240,7 +248,11 @@ export function SeriesEditor({
   );
 }
 
-/** Add an episode at the end of a series, booked into the next free week unless unticked. Anybody (D17). */
+/**
+ * Add an episode at the end of a series, booked straight after the series'
+ * latest episode unless unticked -- other topics' planned episodes move back.
+ * Anybody (D17).
+ */
 export function EpisodeAdd({ seriesId }: { seriesId: string }) {
   const { t } = usePrefs();
   const toast = useToast();
@@ -271,7 +283,15 @@ export function EpisodeAdd({ seriesId }: { seriesId: string }) {
         e.preventDefault();
         run(() => addEpisodeAction(seriesId, { title, book }), {
           after: (res) => {
-            toast(bookedToast(t, 1, res.booked ? 1 : 0, book));
+            // "2026-W50" -> "W50", as the lists show weeks.
+            const week = res.week.replace(/^\d{4}-/, '');
+            toast(
+              !res.booked
+                ? bookedToast(t, 1, 0, book)
+                : res.pushed > 0
+                  ? t('clips.toast.addedPushed', { week, n: res.pushed })
+                  : t('clips.toast.addedAt', { week })
+            );
             close();
           },
         });
@@ -289,7 +309,7 @@ export function EpisodeAdd({ seriesId }: { seriesId: string }) {
           onChange={(e) => setTitle(e.target.value)}
         />
       </label>
-      <BookBox checked={book} onChange={setBook} />
+      <BookBox checked={book} onChange={setBook} label="clips.form.bookAfter" />
       <ErrorLine text={error} />
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn btn-primary" disabled={pending || !title.trim()}>

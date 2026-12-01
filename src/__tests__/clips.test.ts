@@ -15,6 +15,7 @@ import {
   clashingIds,
   clipMaker,
   formatDuration,
+  insertPlan,
   isAllowedDuration,
   moveNoticeActive,
   nextEpisodeNo,
@@ -217,6 +218,80 @@ describe('booking weeks', () => {
     expect(canonicalForWeek(clips, '2026-W47')?.id).toBe('early');
     expect([...clashingIds(clips)].sort()).toEqual(['early', 'late']);
     expect(canonicalForWeek(clips, '2026-W49')).toBeNull();
+  });
+
+  describe('inserting after a series (owner, 2026-12-01)', () => {
+    // Ap's EP3 is this week; Sensor's episodes fill the weeks after it.
+    const base = () => [
+      clip('ap3', { series_id: 'ap', episode_no: 3, week_key: '2026-W46', status: 'in_production' }),
+      clip('s1', { series_id: 'se', episode_no: 1, week_key: '2026-W47' }),
+      clip('s2', { series_id: 'se', episode_no: 2, week_key: '2026-W48' }),
+      clip('s3', { series_id: 'se', episode_no: 3, week_key: '2026-W49' }),
+      clip('ap4', { series_id: 'ap', episode_no: 4 }),
+    ];
+    const weeksAfter = (clips: ClipRecord[], plan: ReturnType<typeof insertPlan>) =>
+      Object.fromEntries(clips.map((c) => [c.id, plan.find((p) => p.id === c.id)?.to ?? c.week_key]));
+
+    it('takes the week straight after and pushes the planned ones back, past a break, in order', () => {
+      const clips = base();
+      const plan = insertPlan(clips, BREAKS, ['ap4'], '2026-W47');
+      expect(weeksAfter(clips, plan)).toEqual({
+        ap3: '2026-W46',
+        ap4: '2026-W47',
+        s1: '2026-W48',
+        s2: '2026-W49',
+        s3: '2026-W51', // W50 is the break
+      });
+    });
+
+    it('returns the moves last first, each into a week free by then', () => {
+      const clips = base();
+      const plan = insertPlan(clips, BREAKS, ['ap4'], '2026-W47');
+      expect(plan).toEqual([
+        { id: 's3', from: '2026-W49', to: '2026-W51' },
+        { id: 's2', from: '2026-W48', to: '2026-W49' },
+        { id: 's1', from: '2026-W47', to: '2026-W48' },
+        { id: 'ap4', from: '', to: '2026-W47' },
+      ]);
+      const held = new Set(clips.map((c) => c.week_key).filter(Boolean));
+      for (const p of plan) {
+        expect(held.has(p.to)).toBe(false);
+        held.delete(p.from);
+        held.add(p.to);
+      }
+    });
+
+    it('stops at the first free week, leaving later bookings alone', () => {
+      const clips = [...base(), clip('far', { series_id: 'se', episode_no: 9, week_key: '2026-W52' })];
+      const plan = insertPlan(clips, BREAKS, ['ap4'], '2026-W47');
+      expect(plan.map((p) => p.id)).not.toContain('far');
+      expect(weeksAfter(clips, plan).s3).toBe('2026-W51');
+    });
+
+    it('steps over a week whose episode is already being made', () => {
+      const clips = base().map((c) => (c.id === 's1' ? { ...c, status: 'in_production' } : c));
+      const plan = insertPlan(clips, BREAKS, ['ap4'], '2026-W47');
+      expect(weeksAfter(clips, plan)).toMatchObject({ s1: '2026-W47', ap4: '2026-W48', s2: '2026-W49', s3: '2026-W51' });
+    });
+
+    it('puts several in at once, re-placing ones that already had weeks', () => {
+      // The 2026-12-01 repair: ap4 and ap5 had been booked after every Sensor episode.
+      const clips = [
+        ...base().filter((c) => c.id !== 'ap4'),
+        clip('ap4', { series_id: 'ap', episode_no: 4, week_key: '2026-W51' }),
+        clip('ap5', { series_id: 'ap', episode_no: 5, week_key: '2026-W52' }),
+      ];
+      const plan = insertPlan(clips, BREAKS, ['ap4', 'ap5'], '2026-W47');
+      expect(weeksAfter(clips, plan)).toEqual({
+        ap3: '2026-W46',
+        ap4: '2026-W47',
+        ap5: '2026-W48',
+        s1: '2026-W49',
+        s2: '2026-W51',
+        s3: '2026-W52',
+      });
+      expect(plan.find((p) => p.id === 'ap4')?.from).toBe('2026-W51');
+    });
   });
 
   it('numbers a new episode after the highest in its series', () => {

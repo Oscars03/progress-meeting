@@ -19,7 +19,9 @@ import { isRealWeekKey, weekKey } from '@/lib/week';
 import {
   LIMITS,
   MAX_EPISODES_AT_ONCE,
+  bookableWeeks,
   clipMaker,
+  insertPlan,
   episodeDeleteProblem,
   episodeEditProblem,
   isAllowedDuration,
@@ -264,22 +266,69 @@ export async function deleteSeriesAction(id: string, rowVersion: number): Promis
 /* ------------------------------------------------------------------ */
 
 /**
- * Add an episode to any series, at the end (D17). `book` puts it into the
- * next free week after the series' earlier episodes; without a free week it
+ * Book a just-added episode straight after its series' latest booked one,
+ * pushing planned episodes in the way back a working week each (see
+ * `insertPlan`). A series with nothing booked from next week on takes the next
+ * free week, as a new topic does -- there is nothing to follow, and pushing
+ * this week's clip for it would be wrong.
+ *
+ * The pushed episodes are written last first, each into a week nobody holds by
+ * then, so a write that fails part-way leaves every episode in a week of its
+ * own; the new one then stays queued. Never fails the add.
+ */
+async function bookAfterSeries(actor: SessionUser, episode: ClipRecord): Promise<{ week: string; pushed: number } | null> {
+  try {
+    const [clips, breaks] = await Promise.all([
+      SheetRepo.find<ClipRecord>('clips', { fresh: true }),
+      SheetRepo.find<TermBreakRecord>('term_breaks'),
+    ]);
+    const today = weekKey();
+    const self = clips.find((c) => c.id === episode.id) ?? episode;
+    const start = seriesStartWeek(clips, self, today);
+    if (start <= today) {
+      const week = await placeInWeek(actor, self.id, self.row_version, 'next', 'book');
+      return { week, pushed: 0 };
+    }
+
+    const plan = insertPlan(clips, breaks, [self.id], start);
+    const own = plan.find((p) => p.id === self.id);
+    // Its own week stays inside the horizon, as any booking does.
+    if (!own || !bookableWeeks(breaks, today).includes(own.to)) return null;
+
+    const versions = new Map(clips.map((c) => [c.id, c.row_version]));
+    const now = new Date().toISOString();
+    for (const p of plan) {
+      const fields: Record<string, string> = { week_key: p.to, scheduled_at: now };
+      if (p.id !== self.id) Object.assign(fields, { moved_from: p.from, moved_by: actor.id, moved_at: now });
+      await SheetRepo.update<ClipRecord>('clips', p.id, fields, versions.get(p.id) ?? Number.NaN, actor.id, {
+        uniqueBy: { week_key: p.to },
+      });
+    }
+    return { week: own.to, pushed: plan.length - 1 };
+  } catch (err) {
+    if (err instanceof UserError) return null;
+    throw err;
+  }
+}
+
+/**
+ * Add an episode to any series, at the end (D17). `book` puts it straight
+ * after the series' latest booked episode, pushing later planned episodes of
+ * other topics back (owner, 2026-12-01); without room inside the horizon it
  * waits in the queue.
  */
 export async function addEpisodeAction(
   seriesId: string,
   data: { title: string; details?: string; book?: boolean }
-): Promise<ActionResult<{ clipId: string; booked: boolean }>> {
+): Promise<ActionResult<{ clipId: string; booked: boolean; week: string; pushed: number }>> {
   return toResult(async () => {
     const actor = await requireSession();
     const series = await SheetRepo.findOne<ClipSeriesRecord>('clip_series', seriesId);
     if (!series) throw new UserError('error.notFound');
     const clip = await appendEpisode(actor, series.id, data);
-    const booked = data.book ? (await bookInOrder(actor, [clip])) === 1 : false;
+    const placed = data.book ? await bookAfterSeries(actor, clip) : null;
     revalidateClips();
-    return { clipId: clip.id, booked };
+    return { clipId: clip.id, booked: placed !== null, week: placed?.week ?? '', pushed: placed?.pushed ?? 0 };
   });
 }
 
