@@ -255,6 +255,56 @@ export function nextFreeWeek(
   return null;
 }
 
+/** One episode going into a week; `from` is '' for one that had none. */
+export type Placement = { id: string; from: string; to: string };
+
+/** How far an insertion may walk, in weeks -- ten years, never reached. */
+const MAX_INSERT_WEEKS = 520;
+
+/**
+ * Put `incoming` episodes, in order, into the working weeks from `start` on,
+ * pushing each planned episode in the way back to the next week left over.
+ * The ones pushed keep their order, and the push stops at the first free
+ * week. An episode past `planned` (or a week two episodes claim) is not
+ * moved: the walk steps over its week.
+ *
+ * "EP4 of a topic comes right after EP3" (owner, 2026-12-01) -- not after
+ * every other topic's episodes already booked, which is where free weeks
+ * alone put it.
+ *
+ * Returned in the order to write them: each lands in a week nobody holds by
+ * then, provided `incoming` have been taken out of their weeks first (a new
+ * episode never had one). Pushed episodes may go past the booking horizon;
+ * the horizon limits what somebody picks, not where a push ends.
+ */
+export function insertPlan(
+  clips: Pick<ClipRecord, 'id' | 'week_key' | 'status'>[],
+  breaks: TermBreakRecord[],
+  incoming: string[],
+  start: string
+): Placement[] {
+  const coming = new Set(incoming);
+  const from = new Map(clips.map((c) => [c.id, c.week_key]));
+  const held = new Map<string, Pick<ClipRecord, 'id' | 'week_key' | 'status'>[]>();
+  for (const c of clips) {
+    if (!c.week_key || coming.has(c.id)) continue;
+    held.set(c.week_key, [...(held.get(c.week_key) ?? []), c]);
+  }
+
+  const queue = [...incoming];
+  const placed: Placement[] = [];
+  let week = start;
+  for (let i = 0; queue.length > 0 && i < MAX_INSERT_WEEKS; i++, week = nextWeekKey(week)) {
+    if (breakForWeek(breaks, week)) continue;
+    const there = held.get(week) ?? [];
+    if (there.length > 1 || (there.length === 1 && statusOf(there[0]) !== 'planned')) continue;
+    const id = queue.shift() as string;
+    placed.push({ id, from: from.get(id) ?? '', to: week });
+    if (there.length === 1) queue.push(there[0].id);
+  }
+  return placed.reverse();
+}
+
 /**
  * The episode that holds a week. Normally the only one; if two ever claim it
  * (a race between two servers), the one booked first.

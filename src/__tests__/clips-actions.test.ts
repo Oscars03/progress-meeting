@@ -281,6 +281,37 @@ describe('creating topics (D3, D17, D18)', () => {
     expect(store.tables.clips.find((c) => c.title === 'LiDAR')?.week_key).toBe('2026-W48');
   });
 
+  it('books an added episode right after its series and pushes other topics back (owner, 2026-12-01)', async () => {
+    signedInAs('c');
+    store.tables.clips.push(
+      clip('o1', { series_id: 'other', episode_no: 1, week_key: '2026-W48' }),
+      clip('o2', { series_id: 'other', episode_no: 2, week_key: '2026-W49' }),
+      clip('o3', { series_id: 'other', episode_no: 3, week_key: '2026-W51' })
+    );
+    const res = await actions.addEpisodeAction('s1', { title: 'LiDAR', book: true });
+    // s1's latest booked episode is e1 in W47, so the new one takes W48.
+    expect(res).toMatchObject({ ok: true, booked: true, week: '2026-W48', pushed: 3 });
+    expect(store.tables.clips.find((c) => c.title === 'LiDAR')?.week_key).toBe('2026-W48');
+    // Each pushed on by one working week -- W50 is a break -- keeping its order.
+    expect(['o1', 'o2', 'o3'].map((id) => rowOf(id).week_key)).toEqual(['2026-W49', '2026-W51', '2026-W52']);
+    expect(rowOf('o1')).toMatchObject({ moved_from: '2026-W48', moved_by: 'c' });
+    // Every write unique on its week, the furthest first.
+    expect(update.mock.calls.map(([, id]) => id)).toEqual(['o3', 'o2', 'o1', expect.any(String)]);
+    for (const [, , fields, , , options] of update.mock.calls) {
+      expect(options).toEqual({ uniqueBy: { week_key: fields.week_key } });
+    }
+  });
+
+  it('takes the next free week when its series has nothing booked ahead', async () => {
+    signedInAs('c');
+    store.tables.clip_series.push({ id: 's2', title: 'Old', created_by: 'c', row_version: 1, status: 'active', color: '' });
+    store.tables.clips.push(clip('old1', { series_id: 's2', episode_no: 1, week_key: '2026-W40', status: 'published' }));
+    const res = await actions.addEpisodeAction('s2', { title: 'Again', book: true });
+    // W46 and W47 are taken; nothing is pushed for a series that is not running.
+    expect(res).toMatchObject({ ok: true, booked: true, week: '2026-W48', pushed: 0 });
+    expect(rowOf('e1').week_key).toBe('2026-W47');
+  });
+
   it('refuses a title that is too long', async () => {
     signedInAs('b');
     const res = await actions.createSeriesAction({ title: 'x'.repeat(121) });
