@@ -27,7 +27,7 @@ export async function loadHistory() {
     SheetRepo.find<TermBreakRecord>('term_breaks').catch(() => []),
   ]);
 
-  const weeks = pastWeeks({ meetings, minutes, topics, leads, actionItems }, agendaWeekKey(meetings, breaks));
+  const weeks = pastWeeks({ meetings, minutes, topics, leads, actionItems }, agendaWeekKey(meetings, leads, breaks));
   const names = new Map(users.map((user) => [user.id, user.name] as const));
   return { weeks, nameOf: (id: string) => names.get(id) };
 }

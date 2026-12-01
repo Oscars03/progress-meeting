@@ -18,7 +18,7 @@
  */
 
 import type { MeetingRecord, TermBreakRecord, UserRecord, WeekLeadRecord } from './db/schema';
-import { weekKey, nextWeekKey, weekStartDate } from './week';
+import { weekKey, nextWeekKey, previousWeekKey, weekStartDate } from './week';
 import { labDay } from './lab-time';
 import { breakForWeek } from './term-breaks';
 
@@ -282,6 +282,21 @@ export function plannedWeeksBefore(
 }
 
 /**
+ * Whether a meeting is the week before's, slipped past the end of it: its
+ * organiser led the previous week and does not lead the week it fell in. It
+ * is that lead's turn, so it is not this week's meeting -- the week's own lead
+ * still has theirs to book, and their record to write after it.
+ */
+export function slippedIn(meeting: MeetingRecord, leads: WeekLeadRecord[]): boolean {
+  if (!meeting.start_at || !meeting.owner_id) return false;
+  const start = new Date(meeting.start_at);
+  if (Number.isNaN(start.getTime())) return false;
+  const week = weekKey(start);
+  if (isWeekLead(leads, week, meeting.owner_id)) return false;
+  return isWeekLead(leads, previousWeekKey(week), meeting.owner_id);
+}
+
+/**
  * The week whose duty and board should be showing right now.
  *
  * Ordinarily just the plain calendar week -- but a full lab day after a
@@ -291,21 +306,43 @@ export function plannedWeeksBefore(
  * everyone still cares about what's next. So this moves on a day early,
  * anchored to the meeting that just finished rather than to the clock.
  *
+ * Only the week's own lead finishes it: a week moves on once a meeting its
+ * lead organised (`owner_id`) is over and nothing else in it is still to come.
+ * A meeting that slipped in from the week before belongs to the previous
+ * lead's turn -- on 2026-12-01 the W48 lead's meeting, held on Monday of W49,
+ * rolled the whole board on to W50 while W49's own lead had not met yet.
+ * A week whose meeting somebody else booked simply waits for the calendar.
+ *
  * Only ever moves forward from the calendar week, never behind it: a week
  * with no meeting, or one still to come, is unaffected.
  */
-export function activeWeekKey(meetings: MeetingRecord[], now: Date = new Date()): string {
+export function activeWeekKey(
+  meetings: MeetingRecord[],
+  leads: WeekLeadRecord[],
+  now: Date = new Date()
+): string {
   const today = labDay(now);
   let active = weekKey(now);
 
+  const byWeek = new Map<string, MeetingRecord[]>();
   for (const meeting of meetings) {
     if (isCancelled(meeting) || !meeting.start_at || !meeting.end_at) continue;
+    const start = new Date(meeting.start_at);
+    if (Number.isNaN(start.getTime())) continue;
+    const key = weekKey(start);
+    byWeek.set(key, [...(byWeek.get(key) ?? []), meeting]);
+  }
 
-    const ended = new Date(meeting.end_at);
+  for (const [week, inWeek] of byWeek) {
+    const lead = leadForWeek(leads, week)?.user_id;
+    if (!lead || !inWeek.some((meeting) => meeting.owner_id === lead)) continue;
+
+    // The last meeting of the week, so one still to come holds it open.
+    const ended = Math.max(...inWeek.map((meeting) => new Date(meeting.end_at).getTime()));
     // Still within the grace day, or not even over yet.
-    if (Number.isNaN(ended.getTime()) || labDay(ended) >= today) continue;
+    if (Number.isNaN(ended) || labDay(new Date(ended)) >= today) continue;
 
-    const rolled = nextWeekKey(weekKey(new Date(meeting.start_at)));
+    const rolled = nextWeekKey(week);
     if (rolled > active) active = rolled;
   }
 
@@ -326,10 +363,11 @@ export function activeWeekKey(meetings: MeetingRecord[], now: Date = new Date())
  */
 export function agendaWeekKey(
   meetings: MeetingRecord[],
+  leads: WeekLeadRecord[],
   breaks: TermBreakRecord[],
   now: Date = new Date(),
 ): string {
-  let key = activeWeekKey(meetings, now);
+  let key = activeWeekKey(meetings, leads, now);
   // Bounded: a break entered by mistake as years long must not hang the page.
   for (let i = 0; i < 104 && breakForWeek(breaks, key); i++) key = nextWeekKey(key);
   return key;

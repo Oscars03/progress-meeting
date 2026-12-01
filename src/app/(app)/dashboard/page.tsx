@@ -10,6 +10,7 @@ import {
   meetingsInWeek,
   nextMeeting,
   rotationMembers,
+  slippedIn,
   suggestNextHost,
 } from '@/lib/rotation';
 import HostPicker from './host-picker';
@@ -106,7 +107,7 @@ export default async function DashboardPage() {
   // The duty belongs to the week itself, so it stands whether or not anything
   // has been scheduled yet -- and once a full lab day has passed since that
   // week's meeting ended, the board has already moved on to the next one.
-  const thisWeekKey = activeWeekKey(meetings);
+  const thisWeekKey = activeWeekKey(meetings, initialLeads);
   const assignedAutomatically = await autoAssignWeekLead(thisWeekKey);
   const leads = assignedAutomatically ? await SheetRepo.find<WeekLeadRecord>('week_leads') : initialLeads;
   const currentBreak = breakForWeek(termBreaks, thisWeekKey);
@@ -281,19 +282,23 @@ export default async function DashboardPage() {
       Boolean(meeting.start_at && meeting.end_at) &&
       new Date(meeting.end_at) <= now &&
       weekKey(new Date(meeting.start_at)) === weekKey(now) &&
-      leadForWeek(leads, weekKey(new Date(meeting.start_at)))?.user_id === actor.id
+      leadForWeek(leads, weekKey(new Date(meeting.start_at)))?.user_id === actor.id &&
+      // Last week's lead's meeting, held late, is not this lead's to write up.
+      !slippedIn(meeting, leads)
   );
 
   /**
    * The week's meeting, if one is booked: the first step of the lead's list.
    * Matched by the week it falls in rather than taken as `upcoming`, which
-   * may already be next week's.
+   * may already be next week's -- and not one that slipped in from the week
+   * before, which would tell this week's lead their meeting is booked.
    */
   const weekMeeting = meetings.find(
     (meeting) =>
       meeting.status !== 'cancelled' &&
       Boolean(meeting.start_at) &&
-      weekKey(new Date(meeting.start_at)) === thisWeekKey
+      weekKey(new Date(meeting.start_at)) === thisWeekKey &&
+      !slippedIn(meeting, leads)
   );
 
   const today = labDay(new Date());

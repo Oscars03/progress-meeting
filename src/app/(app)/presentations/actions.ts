@@ -31,11 +31,12 @@ const MAX_TITLE = 200;
  */
 async function assertWeekOpen(actor: SessionUser, key: string): Promise<void> {
   if (actor.role === 'admin') return;
-  const [meetings, breaks] = await Promise.all([
+  const [meetings, leads, breaks] = await Promise.all([
     SheetRepo.find<MeetingRecord>('meetings'),
+    SheetRepo.find<WeekLeadRecord>('week_leads'),
     SheetRepo.find<TermBreakRecord>('term_breaks'),
   ]);
-  if (isPastWeek(key, agendaWeekKey(meetings, breaks))) throw new UserError('topics.pastWeekLocked');
+  if (isPastWeek(key, agendaWeekKey(meetings, leads, breaks))) throw new UserError('topics.pastWeekLocked');
 }
 
 /**

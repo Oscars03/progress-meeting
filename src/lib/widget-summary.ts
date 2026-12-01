@@ -12,6 +12,7 @@ import type {
   TaskRecord,
   TopicRecord,
   UserRecord,
+  WeekLeadRecord,
 } from './db/schema';
 
 /**
@@ -81,6 +82,8 @@ export type WidgetSources = {
   polls: AvailabilityPollRecord[];
   slots: AvailabilitySlotRecord[];
   votes: AvailabilityVoteRecord[];
+  /** Who leads each week, which decides when the week moves on. None: it waits for the calendar. */
+  leads?: WeekLeadRecord[];
 };
 
 /** How far ahead a due date counts as "soon". */
@@ -136,7 +139,7 @@ export function buildWidgetSummary(
     : null;
 
   // The same week the dashboard's "your turn" line reads.
-  const weekTopics = topicsForWeek(topics, activeWeekKey(meetings, now));
+  const weekTopics = topicsForWeek(topics, activeWeekKey(meetings, sources.leads ?? [], now));
   const presenters = groupByPresenter(effectiveTopicOrder(weekTopics).ordered);
   const presentations = presenters.map((block, index) => ({
     position: index + 1,
