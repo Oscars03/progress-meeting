@@ -58,15 +58,15 @@ export const feedback = defineMessages({
 
     'feedback.title': 'Feedback',
     'feedback.memberHint':
-      'Tell us what is getting in the way, or what you wish the app did. An admin reads it.',
-    'feedback.adminHint': 'Everything the lab has sent in.',
+      'Tell us what’s getting in your way, or what you’d like the app to do. An admin will read it.',
+    'feedback.adminHint': 'All feedback sent in by lab members.',
 
     'feedback.writeTitle': 'Write to the admins',
     'feedback.placeholder': 'e.g. nothing happens when I confirm a time',
-    'feedback.category': 'Kind',
-    'feedback.category.problem': 'Something is broken',
-    'feedback.category.idea': 'I wish it did',
-    'feedback.category.other': 'Something else',
+    'feedback.category': 'Type',
+    'feedback.category.problem': 'Problem',
+    'feedback.category.idea': 'Suggestion',
+    'feedback.category.other': 'Other',
     'feedback.send': 'Send',
     'feedback.thanks': 'Sent — thank you.',
     'feedback.addImage': '+ Attach a picture',
@@ -93,13 +93,13 @@ export const feedback = defineMessages({
     'drive.notConnectedError':
       "The lab's Drive is not connected, so a picture cannot be attached. An admin can connect it in Settings.",
 
-    'feedback.openHeading': 'Not dealt with yet ({n})',
-    'feedback.doneHeading': 'Dealt with ({n})',
-    'feedback.nothingOpen': 'Nothing outstanding.',
+    'feedback.openHeading': 'Open ({n})',
+    'feedback.doneHeading': 'Resolved ({n})',
+    'feedback.nothingOpen': 'No open feedback.',
     'feedback.noneYetAdmin': 'Nobody has sent anything yet.',
-    'feedback.done': 'Done',
-    'feedback.markDone': 'Mark as dealt with',
-    'feedback.reopen': 'Move back to outstanding',
+    'feedback.done': 'Resolved',
+    'feedback.markDone': 'Mark as resolved',
+    'feedback.reopen': 'Reopen',
     'feedback.deleted': 'Feedback deleted',
 
     'feedback.error.empty': 'Write something first.',

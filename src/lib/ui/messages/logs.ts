@@ -53,7 +53,7 @@ export const logs = defineMessages({
     'logs.last7': 'In the last 7 days',
     'logs.stat.errors': 'Errors',
     'logs.stat.warnings': 'Warnings',
-    'logs.stat.users': 'Active people',
+    'logs.stat.users': 'Active users',
     'logs.stat.views': 'Pages opened',
     'logs.filter.level': 'Level',
     'logs.filter.all': 'All',

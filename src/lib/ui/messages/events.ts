@@ -12,12 +12,12 @@ export const events = defineMessages({
     'events.editTitle': 'แก้ไขช่วงเวลาที่ไม่ว่าง',
   },
   en: {
-    'events.category': 'Kind',
+    'events.category': 'Type',
     'events.category.teaching': 'Teaching',
     'events.category.study': 'Study',
     'events.category.meeting': 'Meeting',
     'events.category.personal': 'Personal',
 
-    'events.editTitle': 'Edit these hours',
+    'events.editTitle': 'Edit busy time',
   },
 });
