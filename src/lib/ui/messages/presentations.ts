@@ -75,7 +75,7 @@ export const presentations = defineMessages({
   },
   en: {
     'nav.presentations': 'Running order',
-    'presentations.dragHint': 'Drag to reorder — everything this person brought moves with them',
+    'presentations.dragHint': 'Drag to reorder — all of this person’s topics move with them',
     'presentations.topicCount': '{n} topics',
 
     'presentations.title': 'Presentation order',
@@ -84,7 +84,7 @@ export const presentations = defineMessages({
     'presentations.nextWeek': 'Next week',
     'presentations.thisWeek': 'Back to this week',
     'presentations.suggestedBadge': 'Suggested order',
-    'presentations.customBadge': 'Arranged by hand',
+    'presentations.customBadge': 'Custom order',
     'presentations.saveOrder': 'Save order',
     'presentations.resetOrder': 'Use the suggested order',
     'presentations.moveUp': 'Move up',
@@ -113,10 +113,10 @@ export const presentations = defineMessages({
     'topics.noWork': '— None, type a topic —',
     'topics.fromWorkHint': "The work's name is now the topic; change it and add details as you like",
     'topics.linkedWork': 'Work: {title}',
-    'topics.taskMissing': 'That work is gone, perhaps just deleted. Reload the page',
+    'topics.taskMissing': 'That task no longer exists — it may have just been deleted. Reload the page',
     'topics.notYours': 'You can only edit your own topics',
     'topics.confirmDelete': 'Delete this topic?',
-    'topics.advisorNoTopics': 'An advisor reads and arranges the order rather than presenting in it',
+    'topics.advisorNoTopics': 'Advisors can view and arrange the order, but don’t add topics of their own',
     'topics.pastWeekLocked': 'This week is over; only an admin can change it',
     'presentations.pastWeek': 'This week is over — read only',
     'presentations.afterBreak': 'Term break ({name}) — showing the first week back',
@@ -142,6 +142,6 @@ export const presentations = defineMessages({
     'history.noItems': 'No action items',
     'history.meetings': 'Meetings',
     'presentations.share': 'Copy link',
-    'presentations.shareText': 'Presentation order, week {week}\nPlease add the topic you will present. Sign in with your own account at this link\n{url}',
+    'presentations.shareText': 'Presentation order, week {week}\nPlease add the topic you will present. Open this link and sign in with your own account:\n{url}',
   },
 });

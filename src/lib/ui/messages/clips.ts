@@ -215,7 +215,7 @@ export const clips = defineMessages({
     'clips.color.rose': 'Rose',
     'clips.color.amber': 'Amber',
     'clips.color.emerald': 'Green',
-    'clips.color.sky': 'Sky',
+    'clips.color.sky': 'Light blue',
     'clips.color.violet': 'Violet',
     'clips.color.slate': 'Grey',
 
@@ -231,7 +231,7 @@ export const clips = defineMessages({
 
     'clips.series.delete': 'Delete topic',
     'clips.series.confirmDelete':
-      'Delete this topic and its {n} episodes? The history stays in audit_log, but they leave this page.',
+      'Delete this topic and its {n} episodes? The history stays in audit_log, but they will no longer appear here.',
 
     'clips.episode.no': 'Episode {n}',
     'clips.episode.noSeries': 'The topic of this episode was not found',
@@ -243,16 +243,16 @@ export const clips = defineMessages({
     'clips.episode.confirmDelete': 'Delete episode {n}, “{title}”?',
 
     'clips.book.next': 'Book the next free week: {week}',
-    'clips.book.noneFree': 'No free week in the next 13 — it can be booked as time passes',
+    'clips.book.noneFree': 'No free week in the next 13 — more open up as time passes',
     'clips.book.pick': 'Choose a week…',
     'clips.book.submit': 'Book this week',
     'clips.move.submit': 'Move',
     'clips.move.confirmInWork':
       'Work on this episode has started. Its maker stays responsible and will see that it moved. Move it?',
-    'clips.unbook.submit': 'Take out of its week',
-    'clips.unbook.confirm': 'Take this episode out of its week, back into the queue?',
+    'clips.unbook.submit': 'Remove from week',
+    'clips.unbook.confirm': 'Remove this episode from its week and return it to the queue?',
     'clips.unbook.confirmInWork':
-      'Work on this episode has started. Its maker stays responsible after it leaves the week. Go ahead?',
+      'Work on this episode has started. Its maker remains responsible after it is removed from the week. Continue?',
 
     'clips.week.heading': 'Week',
     'clips.week.thisWeek': 'This week',
@@ -260,7 +260,7 @@ export const clips = defineMessages({
       'Clash — another episode is booked into the same week. This one was booked first and keeps it; the other must move.',
     'clips.week.clashMustMove': 'Clash — must move. Another episode was booked into this week first.',
     'clips.week.moved': 'Moved from {from} to {to} by {who}, {when}',
-    'clips.week.unbooked': 'Taken out of {from} by {who}, {when}',
+    'clips.week.unbooked': 'Removed from {from} by {who}, {when}',
 
     'clips.people.maker': 'Clip maker',
 
@@ -269,7 +269,7 @@ export const clips = defineMessages({
     'clips.maker.fromWeek': 'Lead of {week}',
     'clips.maker.fromWeekBeforeBreak': 'Lead of {week} (before the break)',
     'clips.maker.projected': 'By rotation (not confirmed) — lead of {week}',
-    'clips.maker.unscheduled': 'Queued — the maker is known once it has a week',
+    'clips.maker.unscheduled': 'Queued — the maker is set once it’s booked into a week',
     'clips.maker.breakWeek': 'Term break, no clip',
     'clips.maker.none': 'No clip maker yet — tell the owner',
     'clips.maker.noHost': 'No lead is recorded for {week}. An admin can correct that week’s lead if it is wrong.',
@@ -301,7 +301,7 @@ export const clips = defineMessages({
     'clips.toast.episodeDeleted': 'Episode deleted',
     'clips.toast.booked': 'Booked into the week',
     'clips.toast.moved': 'Moved to the new week',
-    'clips.toast.unbooked': 'Taken out of its week',
+    'clips.toast.unbooked': 'Removed from its week',
     'clips.toast.published': 'Recorded as published',
 
     'clips.error.titleRequired': 'Please enter a title',
@@ -317,7 +317,7 @@ export const clips = defineMessages({
     'clips.error.sameWeek': 'The episode is already in that week',
     'clips.error.alreadyBooked': 'This episode already has a week. Use "Move" instead.',
     'clips.error.notBooked': 'This episode has no week yet',
-    'clips.error.publishedLocked': 'This episode is published, a record of what happened. Only an admin can change it.',
+    'clips.error.publishedLocked': 'This episode has been published, so it is now part of the record. Only an admin can change it.',
     'clips.error.skippedLocked': 'This episode was skipped. An admin has to bring it back first.',
     'clips.error.pastWeekLocked': "This episode's week is over. Only an admin can change its title and details.",
     'clips.error.deleteAdminOnly': 'Only an admin can delete an episode whose work has started',
@@ -342,7 +342,7 @@ export const clips = defineMessages({
     'clips.form.book': 'Book them into the next free weeks, in order',
     'clips.form.bookAfter': 'Book it straight after this topic’s latest episode (other topics’ episodes not yet started move back)',
     'clips.toast.addedAt': 'Added and booked into {week}',
-    'clips.toast.addedPushed': 'Added into {week}; {n} later episodes moved back a week',
+    'clips.toast.addedPushed': 'Added to {week}; {n} later episodes moved back a week',
     'clips.form.moreFields': 'Description and colour (optional)',
     'clips.series.noEpisodes': 'No episodes yet. Add the first one with the button below.',
     'clips.series.noWeek': 'No week yet',
