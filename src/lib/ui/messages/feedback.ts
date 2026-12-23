@@ -22,7 +22,7 @@ export const feedback = defineMessages({
     'feedback.removeImage': 'เอารูปออก',
 
     'uploads.error.type': 'แนบได้เฉพาะไฟล์รูปภาพ (PNG, JPEG, WebP, GIF)',
-    'uploads.error.tooBig': 'ไฟล์ใหญ่เกินไป แนบได้ไม่เกิน 5MB',
+    'uploads.error.tooBig': 'ไฟล์ใหญ่เกินไป แนบได้ไม่เกิน 4MB',
     'uploads.error.empty': 'ไฟล์นี้ว่างเปล่า',
 
     'drive.title': 'ที่เก็บไฟล์ของแล็บ (Google Drive)',
@@ -74,7 +74,7 @@ export const feedback = defineMessages({
     'feedback.removeImage': 'Remove picture',
 
     'uploads.error.type': 'Only images can be attached (PNG, JPEG, WebP, GIF)',
-    'uploads.error.tooBig': 'That file is too large — 5MB is the limit',
+    'uploads.error.tooBig': 'That file is too large — 4MB is the limit',
     'uploads.error.empty': 'That file is empty',
 
     'drive.title': "The lab's file storage (Google Drive)",

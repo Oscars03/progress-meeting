@@ -7,7 +7,7 @@ import { useToast } from '@/lib/ui/toast';
 import Spinner from '@/lib/ui/spinner';
 import { submitFeedbackAction } from './actions';
 import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH } from './categories';
-import { IMAGE_TYPES, MAX_IMAGE_EDGE, checkImage } from '@/lib/uploads';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_EDGE, checkImage } from '@/lib/uploads';
 
 /**
  * Shrink a picture before it is sent.
@@ -28,12 +28,12 @@ async function shrink(file: File): Promise<File> {
   try {
     const bitmap = await createImageBitmap(file);
     const longest = Math.max(bitmap.width, bitmap.height);
-    if (longest <= MAX_IMAGE_EDGE) {
+    if (longest <= MAX_IMAGE_EDGE && file.size <= MAX_IMAGE_BYTES) {
       bitmap.close();
       return file;
     }
 
-    const scale = MAX_IMAGE_EDGE / longest;
+    const scale = Math.min(1, MAX_IMAGE_EDGE / longest);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);

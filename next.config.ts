@@ -11,7 +11,9 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
+  // blob: is a picture the reader has just picked and not sent yet -- the
+  // feedback form's preview.
+  "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self' https://sheets.googleapis.com https://oauth2.googleapis.com",
   "frame-ancestors 'none'",
@@ -25,6 +27,13 @@ const csp = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  // A feedback picture travels inside a server action, and Next stops those at
+  // 1 MB by default -- so one the form had accepted broke the page on sending.
+  // 4.5 MB is where Vercel itself stops; MAX_IMAGE_BYTES (lib/uploads.ts)
+  // stays under it, with room for the rest of the form.
+  experimental: {
+    serverActions: { bodySizeLimit: '4.5mb' },
+  },
   // `next dev` logs every Server Action call with its arguments, and some of
   // ours take a password -- registerAction, addUserAction,
   // updateUserPasswordAction -- so it went into the terminal in plain text.

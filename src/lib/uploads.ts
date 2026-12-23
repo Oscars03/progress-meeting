@@ -18,13 +18,14 @@ export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'
 export type ImageType = (typeof IMAGE_TYPES)[number];
 
 /**
- * 5MB, measured after the browser has shrunk the picture.
+ * 4MB, measured after the browser has shrunk the picture. Not more: the host
+ * refuses a request over 4.5MB before the app sees it (see next.config.ts).
  *
  * A phone screenshot is a few hundred KB once resized; this is the ceiling for
  * something that arrives unshrunk -- a caller not using the form, or a browser
  * where the canvas step failed -- rather than the size anything should be.
  */
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 /** The longest edge the form shrinks a picture to before sending it. */
 export const MAX_IMAGE_EDGE = 1600;
