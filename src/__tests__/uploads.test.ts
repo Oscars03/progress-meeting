@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import nextConfig from '../../next.config';
 import { MAX_IMAGE_BYTES, checkImage, isImageType, safeFileName } from '../lib/uploads';
 
 describe('isImageType', () => {
@@ -50,6 +51,32 @@ describe('checkImage', () => {
   // reported first, so the message matches what the person actually picked.
   it('reports an empty file before its type', () => {
     expect(checkImage({ type: 'application/pdf', size: 0 })).toBe('uploads.error.empty');
+  });
+});
+
+/**
+ * The size the form promises has to fit through what carries it: Next's limit
+ * on a server action, and the host's own 4.5 MB on any request. At 5 MB, with
+ * Next's limit left at its 1 MB default, a picture the form accepted broke the
+ * page on sending.
+ */
+describe('the way a picture gets to the server', () => {
+  const HOST_LIMIT = 4.5 * 1024 * 1024;
+
+  it('has room for the largest picture and the rest of the form', () => {
+    const limit = nextConfig.experimental?.serverActions?.bodySizeLimit;
+    const bytes = Number.parseFloat(String(limit)) * 1024 * 1024;
+
+    expect(String(limit)).toMatch(/^[\d.]+mb$/);
+    expect(bytes).toBeLessThanOrEqual(HOST_LIMIT);
+    expect(bytes - MAX_IMAGE_BYTES).toBeGreaterThan(100 * 1024);
+  });
+
+  it('may be shown before it is sent', async () => {
+    const [all] = (await nextConfig.headers!()).filter((h) => h.source === '/:path*');
+    const csp = all.headers.find((h) => h.key === 'Content-Security-Policy')!.value;
+
+    expect(csp.split('; ').find((rule) => rule.startsWith('img-src'))).toContain(' blob:');
   });
 });
 
