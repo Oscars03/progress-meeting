@@ -301,8 +301,15 @@ export async function autoAssignWeekLead(weekKey: string): Promise<boolean> {
  * booking; admin can always step in. The rows that exist only to describe this
  * meeting go with it, while the things that outlive it -- a topic somebody
  * proposed, a task, the poll that recorded the decision -- are merely detached.
+ *
+ * `stillOnGoogle` comes back when the meeting is gone from the app but its
+ * event is still on everybody's calendar, saying why. As with moving one, the
+ * failure is reported rather than thrown, and it used to be dropped here.
  */
-export async function deleteMeeting(meetingId: string, rowVersion: number): Promise<ActionResult> {
+export async function deleteMeeting(
+  meetingId: string,
+  rowVersion: number
+): Promise<ActionResult<{ stillOnGoogle?: TranslationKey }>> {
   return toResult(async () => {
     const actor = await requireSession();
 
@@ -327,10 +334,20 @@ export async function deleteMeeting(meetingId: string, rowVersion: number): Prom
 
     // Best effort: a calendar that refuses must not strand the meeting in the
     // app. `meeting` was read above and still says which event was its own.
-    if (meeting.google_event_id) {
+    // A cancelled meeting is one Google has already dropped: nothing to remove.
+    let stillOnGoogle: TranslationKey | undefined;
+    if (meeting.google_event_id && meeting.status !== 'cancelled') {
       try {
-        await removeMeetingEvent(meeting);
+        const removed = await removeMeetingEvent(meeting);
+        if (!removed.ok) {
+          // "You have not connected" is only true of the event's own owner.
+          stillOnGoogle =
+            removed.reason === 'not-connected' && meeting.google_calendar_owner_id !== actor.id
+              ? 'calendar.ownerNotConnected'
+              : removed.error;
+        }
       } catch (err) {
+        stillOnGoogle = 'sync.failed';
         logError('google_calendar', err, {
           message: 'Could not remove the Google event for this meeting',
           userId: actor.id,
@@ -372,5 +389,7 @@ export async function deleteMeeting(meetingId: string, rowVersion: number): Prom
     revalidatePath('/meetings');
     revalidatePath('/dashboard');
     revalidatePath('/presentations');
+
+    return stillOnGoogle ? { stillOnGoogle } : {};
   });
 }

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { deleteMeeting } from '../actions';
 import { usePrefs } from '@/lib/ui/prefs';
 import { useToast } from '@/lib/ui/toast';
+import { useConfirm } from '@/lib/ui/confirm';
 import Spinner from '@/lib/ui/spinner';
 
 /**
@@ -21,12 +22,16 @@ import Spinner from '@/lib/ui/spinner';
 export default function DeleteMeeting({
   meetingId,
   rowVersion,
+  eventOwner,
 }: {
   meetingId: string;
   rowVersion: number;
+  /** Whose Google calendar the event is on: the one who can remove it there. */
+  eventOwner: string;
 }) {
   const { t } = usePrefs();
   const toast = useToast();
+  const confirm = useConfirm();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [armed, setArmed] = useState(false);
@@ -41,10 +46,21 @@ export default function DeleteMeeting({
         setArmed(false);
         return;
       }
-      // The toast outlives the page: its provider sits in the app layout.
-      toast(t('meeting.deleted'));
       router.push('/meetings');
       router.refresh();
+      // Both outlive the page: their providers sit in the app layout.
+      if (!res.stillOnGoogle) {
+        toast(t('meeting.deleted'));
+        return;
+      }
+      // Something is left for a person to do, and the meeting's page is no
+      // longer there to say it -- so it waits to be read, unlike a toast.
+      // Not awaited: the move to the calendar is held back until this ends.
+      void confirm(t('meeting.stillOnGoogle', { reason: t(res.stillOnGoogle), owner: eventOwner }), {
+        title: t('meeting.deleted'),
+        confirmLabel: t('common.gotIt'),
+        noticeOnly: true,
+      });
     });
   };
 

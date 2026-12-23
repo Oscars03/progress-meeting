@@ -34,6 +34,8 @@ export const meetings = defineMessages({
     'meeting.deleteConfirm': 'ลบถาวร กู้คืนไม่ได้',
     'meeting.deleteYes': 'ยืนยันลบ',
     'meeting.deleted': 'ลบการประชุมแล้ว',
+    'meeting.stillOnGoogle': 'แต่นัดนี้ยังอยู่ใน Google Calendar ของทุกคนที่ได้รับเชิญ ({reason})\n\nต้องให้ {owner} เปิด Google Calendar แล้วลบนัดนี้เอง',
+    'meeting.cancelled': 'ยกเลิกแล้ว',
     'meeting.eventCreator': 'ผู้สร้างอีเวนต์',
 
     'agenda.attend.invited': 'เชิญแล้ว',
@@ -189,6 +191,8 @@ export const meetings = defineMessages({
     'meeting.deleteConfirm': 'This can’t be undone.',
     'meeting.deleteYes': 'Yes, delete',
     'meeting.deleted': 'Meeting deleted',
+    'meeting.stillOnGoogle': 'It is still in Google Calendar for everybody invited ({reason})\n\n{owner} has to open Google Calendar and delete it there.',
+    'meeting.cancelled': 'Cancelled',
     'meeting.eventCreator': 'the event creator',
 
     'agenda.attend.invited': 'Invited',

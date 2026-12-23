@@ -12,7 +12,7 @@ import type {
   UserRecord,
   WeekLeadRecord,
 } from '@/lib/db/schema';
-import { actsAsWeekLead, leadForWeek, rotationMembers, suggestNextHost } from '@/lib/rotation';
+import { actsAsWeekLead, leadForWeek, rotationMembers, runsMeeting, suggestNextHost } from '@/lib/rotation';
 import { weekKey } from '@/lib/week';
 import { isMember } from '@/lib/members';
 import HostPicker from '../../dashboard/host-picker';
@@ -59,7 +59,7 @@ export default async function MeetingDetailPage(props: PageProps<'/meetings/[id]
     .map((t) => ({ id: t.id, title: taskTitle(t) }));
 
   // Naming the week's lead is admin's; everything else this page can change
-  // belongs to whoever runs the week -- see canRemove.
+  // belongs to whoever runs the week or the meeting -- see canRemove, canRecord.
   const canManage = actor.role === 'admin';
   const students = rotationMembers(users);
   // The duty is the week's, so this meeting shows whoever holds the week it
@@ -70,6 +70,10 @@ export default async function MeetingDetailPage(props: PageProps<'/meetings/[id]
   // Whoever runs the week owns its schedule, so the lead can undo their own
   // booking. Admin can always step in.
   const canRemove = actor.role === 'admin' || actsAsWeekLead(actor, leads, meetingWeek);
+  // The record is written by whoever ran the meeting, which after it slipped
+  // into the next week is no longer the same person.
+  const canRecord = actor.role === 'admin' || runsMeeting(actor, meeting, leads);
+  const cancelled = meeting.status === 'cancelled';
 
   /**
    * Whether anything has changed since the event was last sent to Google.
@@ -107,6 +111,13 @@ export default async function MeetingDetailPage(props: PageProps<'/meetings/[id]
       <PageHeader
         back="/meetings"
         title={meeting.title}
+        aside={
+          cancelled && (
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-red-50 text-red-700">
+              {t('meeting.cancelled')}
+            </span>
+          )
+        }
         description={
           <p>
             <span className="tabular-nums">{when || t('meeting.noTime')}</span>
@@ -160,15 +171,18 @@ export default async function MeetingDetailPage(props: PageProps<'/meetings/[id]
       </section>
 
       {/* Same rule as removing the meeting: the week's schedule belongs to
-          the week's lead, and admin can step in. */}
-      <CalendarSync
-        meetingId={id}
-        linked={Boolean(meeting.google_event_id)}
-        syncedAt={meeting.google_synced_at ?? ''}
-        ownerName={calendarOwner?.name ?? t('meeting.eventCreator')}
-        canSync={canRemove}
-        hasUnsentChanges={hasUnsentChanges}
-      />
+          the week's lead, and admin can step in. A cancelled one has no event
+          left in Google, so "on the calendar, everybody invited" is not said. */}
+      {!cancelled && (
+        <CalendarSync
+          meetingId={id}
+          linked={Boolean(meeting.google_event_id)}
+          syncedAt={meeting.google_synced_at ?? ''}
+          ownerName={calendarOwner?.name ?? t('meeting.eventCreator')}
+          canSync={canRemove}
+          hasUnsentChanges={hasUnsentChanges}
+        />
+      )}
 
       {/* Everybody reads the record of the meeting; the lead writes it. */}
       <MinutesEditor
@@ -176,7 +190,7 @@ export default async function MeetingDetailPage(props: PageProps<'/meetings/[id]
         initialContent={minutes?.content ?? ''}
         minutesId={minutes?.id ?? null}
         rowVersion={minutes?.row_version ?? null}
-        canEdit={canRemove}
+        canEdit={canRecord}
       />
 
       <ActionItems
@@ -192,10 +206,10 @@ export default async function MeetingDetailPage(props: PageProps<'/meetings/[id]
         }))}
         people={people}
         openTasks={openTasks}
-        canDelete={canRemove}
+        canDelete={canRecord}
         // Same rule as addActionItemAction: whoever may give work on the
         // Tasks page, or whoever runs this meeting.
-        canAssignOthers={canRemove || canAssignWork(actor)}
+        canAssignOthers={canRecord || canAssignWork(actor)}
         me={actor.id}
         myName={users.find((u) => u.id === actor.id)?.name ?? actor.name ?? ''}
       />
@@ -204,7 +218,11 @@ export default async function MeetingDetailPage(props: PageProps<'/meetings/[id]
           undone, so it does not sit next to the things people press often. */}
       {canRemove && (
         <div className="pt-4 border-t border-gray-100">
-          <DeleteMeeting meetingId={id} rowVersion={meeting.row_version} />
+          <DeleteMeeting
+            meetingId={id}
+            rowVersion={meeting.row_version}
+            eventOwner={calendarOwner?.name ?? t('meeting.eventCreator')}
+          />
         </div>
       )}
     </div>

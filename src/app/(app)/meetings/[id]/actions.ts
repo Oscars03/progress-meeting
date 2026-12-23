@@ -6,9 +6,7 @@ import { requireRole, requireSession, type SessionUser } from '@/lib/auth-guard'
 import { canAssignWork } from '@/lib/task-rights';
 import { toResult, type ActionResult } from '@/lib/action-result';
 import { UserError } from '@/lib/user-error';
-import { actsAsWeekLead } from '@/lib/rotation';
-import { weekKey } from '@/lib/week';
-import { labInstant } from '@/lib/lab-time';
+import { runsMeeting } from '@/lib/rotation';
 import type {
   ActionItemRecord,
   MeetingAttendeeRecord,
@@ -37,7 +35,7 @@ function revalidate(meetingId: string) {
 }
 
 /**
- * Whoever runs the week the meeting falls in, or an admin.
+ * Whoever runs the meeting -- see runsMeeting -- or an admin.
  *
  * This is the rule for everything that shapes a meeting rather than merely
  * takes part in it: writing the minutes, setting the running order, and
@@ -65,9 +63,7 @@ async function runsTheMeeting(
   const meeting = await SheetRepo.findOne<MeetingRecord>('meetings', meetingId);
   if (!meeting) throw new UserError('error.notFound');
 
-  const start = labInstant(meeting.start_at);
-  const leads = await SheetRepo.find<WeekLeadRecord>('week_leads');
-  return start ? actsAsWeekLead(actor, leads, weekKey(start)) : false;
+  return runsMeeting(actor, meeting, await SheetRepo.find<WeekLeadRecord>('week_leads'));
 }
 
 async function assertRunsTheMeeting(
