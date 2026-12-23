@@ -5,6 +5,7 @@ import { SheetRepo } from '@/lib/db/sheet-repo';
 import { requireRole, requireSession } from '@/lib/auth-guard';
 import { toResult, type ActionResult } from '@/lib/action-result';
 import { UserError } from '@/lib/user-error';
+import type { TranslationKey } from '@/lib/ui/i18n';
 import { actsAsWeekLead, plannedWeeksBefore, rotationMembers, suggestNextHost } from '@/lib/rotation';
 import { labDay, labInstant } from '@/lib/lab-time';
 import { weekKey } from '@/lib/week';
@@ -104,6 +105,11 @@ export async function createMeeting(data: {
  * Judged on the week, like deleting one: the lead owns their week's schedule
  * and admin can always step in. Both ends are checked, so a lead cannot push a
  * meeting out of their week and into somebody else's.
+ *
+ * `notOnGoogle` comes back when the move was saved but the event in Google
+ * Calendar still has the old time, saying why. The push reports a failure
+ * rather than throwing it, and that answer used to be dropped here: the page
+ * said the meeting had moved while everybody's calendar kept the old hour.
  */
 export async function rescheduleMeetingAction(
   meetingId: string,
@@ -117,7 +123,7 @@ export async function rescheduleMeetingAction(
    * meeting that had not started moving yet. Off unless the person says so.
    */
   notify = false
-): Promise<ActionResult> {
+): Promise<ActionResult<{ notOnGoogle?: TranslationKey }>> {
   return toResult(async () => {
     const actor = await requireSession();
 
@@ -154,10 +160,13 @@ export async function rescheduleMeetingAction(
 
     // Best effort, and only for a meeting that already reached Google. A
     // calendar that refuses must not undo a move the app has accepted.
+    let notOnGoogle: TranslationKey | undefined;
     if (meeting.google_event_id) {
       try {
-        await pushMeeting(meetingId, actor.id, notify);
+        const sent = await pushMeeting(meetingId, actor.id, notify);
+        if (!sent.ok) notOnGoogle = sent.error;
       } catch (err) {
+        notOnGoogle = 'sync.failed';
         logError('google_calendar', err, {
           message: 'Could not move the Google event for this meeting',
           userId: actor.id,
@@ -170,6 +179,8 @@ export async function rescheduleMeetingAction(
     revalidatePath(`/meetings/${meetingId}`);
     revalidatePath('/meetings/polls');
     revalidatePath('/dashboard');
+
+    return notOnGoogle ? { notOnGoogle } : {};
   });
 }
 
