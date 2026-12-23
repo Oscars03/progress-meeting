@@ -35,7 +35,11 @@ vi.mock('@/lib/secret-box', () => ({
   decryptSecret: (s: string) => (s.startsWith('enc:') ? s.slice(4) : null),
 }));
 
-const { disconnect, storeRefreshToken } = await import('../lib/google/tokens');
+const { disconnect, getConnectedUserIds, getStoredToken, storeRefreshToken, tokenForGoogleAccount } =
+  await import('../lib/google/tokens');
+const { CALENDAR_SCOPES, DRIVE_SCOPES, IDENTITY_SCOPES, calendarAuthParams } = await import(
+  '../lib/google/scopes'
+);
 
 const ROW = {
   id: 'tok1',
@@ -110,5 +114,97 @@ describe('storeRefreshToken', () => {
 
     expect(repo.update).not.toHaveBeenCalled();
     expect(cache.forgetClient).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The lab's own account, whose one stored connection reaches the pictures on
+ * its Drive and may reach its calendar as well.
+ */
+describe('the account that holds the pictures', () => {
+  const grant = (...scopes: string[]) => [...IDENTITY_SCOPES, ...scopes].join(' ');
+  const DRIVE_ONLY = grant(...DRIVE_SCOPES);
+  const BOTH = grant(...DRIVE_SCOPES, ...CALENDAR_SCOPES);
+  const lab = (over: object = {}) => ({
+    ...ROW,
+    user_id: 'lab',
+    account_email: 'lab@example.com',
+    scope: DRIVE_ONLY,
+    calendar_ids: ['other'],
+    ...over,
+  });
+  const connect = (scope: string) =>
+    storeRefreshToken({
+      userId: 'lab',
+      refreshToken: 'new-token',
+      scope,
+      accountEmail: 'lab@example.com',
+    });
+
+  it('asks Google to carry over what was already granted', () => {
+    expect(calendarAuthParams().include_granted_scopes).toBe('true');
+  });
+
+  it('does not count a Drive connection as a calendar', async () => {
+    repo.find.mockResolvedValue([lab(), { ...ROW, scope: grant(...CALENDAR_SCOPES) }]);
+
+    expect(await getStoredToken('lab')).toBeNull();
+    expect([...(await getConnectedUserIds())]).toEqual(['u1']);
+    // and the pictures still find it
+    expect((await tokenForGoogleAccount('lab@example.com'))?.refreshToken).toBe('old-token');
+  });
+
+  it('serves both from one connection once both are granted', async () => {
+    repo.find.mockResolvedValue([lab({ scope: BOTH })]);
+
+    expect((await getStoredToken('lab'))?.refreshToken).toBe('old-token');
+    expect((await tokenForGoogleAccount('lab@example.com'))?.refreshToken).toBe('old-token');
+  });
+
+  it('takes a new token that covers the calendar and Drive', async () => {
+    repo.find.mockResolvedValue([lab()]);
+
+    await connect(BOTH);
+
+    expect(repo.update).toHaveBeenCalledWith(
+      'google_tokens',
+      'tok1',
+      expect.objectContaining({ refresh_token: 'enc:new-token', scope: BOTH }),
+      3,
+      'lab'
+    );
+  });
+
+  it('keeps the Drive connection when the new token leaves Drive out', async () => {
+    repo.find.mockResolvedValue([lab()]);
+
+    await expect(connect(grant(...CALENDAR_SCOPES))).rejects.toThrow(/Drive/);
+
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(cache.forgetClient).not.toHaveBeenCalled();
+  });
+
+  it('lets a Drive connection that has stopped working be replaced', async () => {
+    repo.find.mockResolvedValue([lab({ last_error: 'invalid_grant' })]);
+
+    await connect(grant(...CALENDAR_SCOPES));
+
+    expect(repo.update).toHaveBeenCalled();
+  });
+
+  it('keeps the pictures when the calendar is disconnected', async () => {
+    repo.find.mockResolvedValue([lab({ scope: BOTH })]);
+
+    await disconnect('lab');
+
+    expect(repo.remove).not.toHaveBeenCalled();
+    expect(repo.update).toHaveBeenCalledWith(
+      'google_tokens',
+      'tok1',
+      { scope: DRIVE_ONLY, calendar_ids: [] },
+      3,
+      'lab'
+    );
+    expect(cache.forgetClient).toHaveBeenCalledWith('lab');
   });
 });

@@ -1,7 +1,7 @@
 import { SheetRepo } from '@/lib/db/sheet-repo';
 import { decryptSecret, encryptSecret } from '@/lib/secret-box';
 import type { GoogleTokenRecord } from '@/lib/db/schema';
-import { grantsCalendar, grantsDrive } from './scopes';
+import { grantsCalendar, grantsDrive, withoutCalendar } from './scopes';
 import { forgetClient } from './client-cache';
 import { UserError } from '@/lib/user-error';
 
@@ -57,6 +57,21 @@ export async function storeRefreshToken(input: {
   const existing = rows.find((r) => r.user_id === input.userId);
   const now = new Date().toISOString();
 
+  // One row holds one token, and the lab account's reaches every picture the
+  // app has stored. A new grant that leaves Drive out must not take its place:
+  // the pictures would stop opening for everybody, with nothing on screen to
+  // connect that to somebody having linked a calendar. The Connect button asks
+  // Google to carry Drive over, so this is for when Google did not. Once the
+  // stored one has stopped working there is nothing left to protect.
+  if (
+    existing &&
+    grantsDrive(existing.scope ?? '') &&
+    !grantsDrive(input.scope) &&
+    !existing.last_error
+  ) {
+    throw new Error('The new Google grant leaves out Drive, so the stored connection was kept');
+  }
+
   if (!input.refreshToken) {
     if (existing) {
       await SheetRepo.update<GoogleTokenRecord>(
@@ -97,15 +112,24 @@ export async function storeRefreshToken(input: {
 }
 
 /**
- * The stored token for one person, or null when there is none or it cannot be
- * decrypted. An undecryptable row is treated as "not connected" rather than an
- * error: the fix is for the person to reconnect, not for the page to fail.
+ * The stored token for one person's calendar, or null when there is none.
+ *
+ * A connection made for the lab's Drive alone is not a calendar. It used to
+ * count as one, so the lab account was told its calendar was connected, was
+ * never offered the button to connect it, and every read of it failed.
  */
 export async function getStoredToken(userId: string): Promise<StoredToken | null> {
   const rows = await SheetRepo.find<GoogleTokenRecord>('google_tokens');
   const row = rows.find((r) => r.user_id === userId);
-  if (!row) return null;
+  return row && grantsCalendar(row.scope ?? '') ? readable(row) : null;
+}
 
+/**
+ * A row with its token decrypted, or null when it cannot be. An undecryptable
+ * row is treated as "not connected" rather than an error: the fix is for the
+ * person to reconnect, not for the page to fail.
+ */
+function readable(row: GoogleTokenRecord): StoredToken | null {
   const refreshToken = decryptSecret(row.refresh_token);
   if (!refreshToken) return null;
 
@@ -136,16 +160,16 @@ export async function tokenForGoogleAccount(email: string): Promise<StoredToken 
   const row = rows.find(
     (r) => (r.account_email ?? '').trim().toLowerCase() === wanted && grantsDrive(r.scope ?? '')
   );
-  if (!row) return null;
-
-  return getStoredToken(row.user_id);
+  return row ? readable(row) : null;
 }
 
-/** Everyone with a usable connection, for free/busy across the group. */
+/** Everyone with a usable calendar connection, for free/busy across the group. */
 export async function getConnectedUserIds(): Promise<Set<string>> {
   const rows = await SheetRepo.find<GoogleTokenRecord>('google_tokens');
   return new Set(
-    rows.filter((r) => decryptSecret(r.refresh_token) !== null).map((r) => r.user_id)
+    rows
+      .filter((r) => grantsCalendar(r.scope ?? '') && decryptSecret(r.refresh_token) !== null)
+      .map((r) => r.user_id)
   );
 }
 
@@ -193,12 +217,28 @@ export async function recordTokenError(userId: string, message: string): Promise
   );
 }
 
+/**
+ * Stop using somebody's calendar.
+ *
+ * On the lab account the same row is what reaches the pictures on its Drive,
+ * so there only the calendar is taken out of it and the rest is kept.
+ */
 export async function disconnect(userId: string): Promise<void> {
   const rows = await SheetRepo.find<GoogleTokenRecord>('google_tokens');
   const row = rows.find((r) => r.user_id === userId);
   if (!row) return;
-  await SheetRepo.delete('google_tokens', row.id, row.row_version, userId);
-  // Deleting the row is not enough on its own: a client built from this token
+  if (grantsDrive(row.scope ?? '')) {
+    await SheetRepo.update<GoogleTokenRecord>(
+      'google_tokens',
+      row.id,
+      { scope: withoutCalendar(row.scope ?? ''), calendar_ids: [] },
+      row.row_version,
+      userId
+    );
+  } else {
+    await SheetRepo.delete('google_tokens', row.id, row.row_version, userId);
+  }
+  // Changing the row is not enough on its own: a client built from this token
   // is cached in memory, and would go on reading the calendar of somebody who
   // has just disconnected until it aged out.
   forgetClient(userId);
