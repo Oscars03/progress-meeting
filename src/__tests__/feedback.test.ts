@@ -23,7 +23,10 @@ vi.mock('../lib/db/sheet-repo', () => ({
   SheetRepo: {
     find: async (table: string) => tables[table] ?? [],
     findOne: async (table: string, id: string) =>
-      (tables[table] ?? []).find((r) => (r as { id: string }).id === id) ?? null,
+      (tables[table] ?? []).find((r) => (r as { id: string }).id === id) ??
+      // Whoever is signed in has a row, as they would in the sheet: without one
+      // requireSession takes them for somebody who has been removed.
+      (table === 'users' && id === signedIn?.id ? signedIn : null),
     insert: (...a: Parameters<typeof insert>) => insert(...a),
     update: (...a: Parameters<typeof update>) => update(...a),
     delete: (...a: Parameters<typeof remove>) => remove(...a),
@@ -45,7 +48,9 @@ const { submitFeedbackAction, setFeedbackStatusAction, deleteFeedbackAction } = 
 const { FEEDBACK_MAX_LENGTH } = await import('../app/(app)/feedback/categories');
 const { MAX_IMAGE_BYTES } = await import('../lib/uploads');
 
+let signedIn: { id: string; role: string; active: boolean } | null = null;
 function signedInAs(id: string, role = 'student') {
+  signedIn = { id, role, active: true };
   getServerSessionMock.mockResolvedValue({
     user: { id, name: id, email: `${id}@test.com`, role },
   });

@@ -307,12 +307,18 @@ export async function deleteMeeting(meetingId: string, rowVersion: number): Prom
       }
     }
 
-    // Best effort, and deliberately before the row goes: once it is deleted
-    // there is nothing left to say which Google event belonged to it. A
-    // calendar that refuses must not strand the meeting in the app.
+    // The meeting first, because this is the write that checks the version. It
+    // used to go last, so a page somebody had left open destroyed the minutes
+    // and the action items and only then was told it was out of date -- and a
+    // meeting on Google was refused every time, its own calendar clean-up
+    // having just moved the version on.
+    await SheetRepo.delete('meetings', meetingId, rowVersion, actor.id);
+
+    // Best effort: a calendar that refuses must not strand the meeting in the
+    // app. `meeting` was read above and still says which event was its own.
     if (meeting.google_event_id) {
       try {
-        await removeMeetingEvent(meeting, actor.id);
+        await removeMeetingEvent(meeting);
       } catch (err) {
         logError('google_calendar', err, {
           message: 'Could not remove the Google event for this meeting',
@@ -351,8 +357,6 @@ export async function deleteMeeting(meetingId: string, rowVersion: number): Prom
     for (const row of polls.filter((r) => r.meeting_id === meetingId)) {
       await SheetRepo.update('availability_polls', row.id, { meeting_id: '' }, row.row_version, actor.id);
     }
-
-    await SheetRepo.delete('meetings', meetingId, rowVersion, actor.id);
 
     revalidatePath('/meetings');
     revalidatePath('/dashboard');

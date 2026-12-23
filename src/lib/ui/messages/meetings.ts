@@ -113,6 +113,9 @@ export const meetings = defineMessages({
 
     'minutes.title': 'บันทึกการประชุม',
     'minutes.unsaved': 'ยังไม่ได้บันทึก',
+    'minutes.newerSaved': 'มีคนบันทึกฉบับใหม่ระหว่างที่คุณพิมพ์อยู่ ฉบับที่บันทึกไว้ล่าสุดคือ',
+    'minutes.useNewer': 'ใช้ฉบับล่าสุดแทนของฉัน',
+    'minutes.saveOver': 'บันทึกทับฉบับล่าสุด',
     'minutes.placeholder': 'สรุปสิ่งที่คุยกัน มติที่ประชุม และประเด็นค้าง',
     'minutes.oneRecord': 'หนึ่งการประชุมมีบันทึกหนึ่งฉบับ — กดบันทึกซ้ำคือแก้ฉบับเดิม',
     'minutes.noneYet': 'ยังไม่มีการบันทึกการประชุมครั้งนี้',
@@ -265,6 +268,9 @@ export const meetings = defineMessages({
 
     'minutes.title': 'Minutes',
     'minutes.unsaved': 'Unsaved changes',
+    'minutes.newerSaved': 'Somebody saved a newer version while you were typing. The latest saved version is:',
+    'minutes.useNewer': 'Use the latest instead of mine',
+    'minutes.saveOver': 'Save over the latest',
     'minutes.placeholder': 'What was discussed, what was decided, and what is still open',
     'minutes.oneRecord': 'One set of minutes per meeting — saving again edits it',
     'minutes.noneYet': 'Nothing has been recorded for this meeting yet',

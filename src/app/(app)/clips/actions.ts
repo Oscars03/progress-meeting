@@ -247,7 +247,17 @@ export async function updateSeriesAction(
 export async function deleteSeriesAction(id: string, rowVersion: number): Promise<ActionResult> {
   return toResult(async () => {
     const actor = await requireRole('admin');
-    const clips = await SheetRepo.find<ClipRecord>('clips', { fresh: true });
+    const [clips, allSeries] = await Promise.all([
+      SheetRepo.find<ClipRecord>('clips', { fresh: true }),
+      SheetRepo.find<ClipSeriesRecord>('clip_series', { fresh: true }),
+    ]);
+    // Checked before anything goes. The series' own delete checks it again, but
+    // that comes after the episodes, and a page left open would by then have
+    // taken every one of them, published records included.
+    const series = allSeries.find((s) => s.id === id);
+    if (!series) throw new UserError('error.notFound');
+    if (series.row_version !== version(rowVersion)) throw new UserError('error.conflict');
+
     const mine = clips.filter((c) => c.series_id === id);
     // Episodes first: a series that failed to go is still visible and can be
     // deleted again; episodes pointing at nothing would be lost from view.

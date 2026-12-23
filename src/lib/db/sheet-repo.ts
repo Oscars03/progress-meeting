@@ -59,6 +59,22 @@ function invalidate(tabName: TableName): void {
   generation.set(tabName, (generation.get(tabName) ?? 0) + 1);
 }
 
+/**
+ * Run a write, and forget the tab's cached rows if it was refused as stale.
+ *
+ * A conflict is proof that this process is holding rows somebody has since
+ * changed. Left in the cache they answered the reload as well, so the person
+ * got the same old version back and the same refusal for up to a minute.
+ */
+async function refusedIfStale<T>(tabName: TableName, write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    if (error instanceof ConflictError || error instanceof NotFoundError) invalidate(tabName);
+    throw error;
+  }
+}
+
 function isFresh(tabName: TableName): boolean {
   const hit = cache.get(tabName);
   return hit !== undefined && Date.now() - hit.timestamp < CACHE_TTL;
@@ -541,7 +557,7 @@ export class SheetRepo {
       );
     }
 
-    const result = await writeQueue.enqueue(tabName, async () => {
+    const result = await refusedIfStale(tabName, writeQueue.enqueue(tabName, async () => {
       const sheets = await getSheetsApi();
       const spreadsheetId = getSpreadsheetId();
 
@@ -635,7 +651,7 @@ export class SheetRepo {
       });
 
       return updated;
-    });
+    }));
 
     invalidate(tabName);
     invalidate('audit_log');
@@ -664,7 +680,7 @@ export class SheetRepo {
       );
     }
 
-    await writeQueue.enqueue(tabName, async () => {
+    await refusedIfStale(tabName, writeQueue.enqueue(tabName, async () => {
       const sheets = await getSheetsApi();
       const spreadsheetId = getSpreadsheetId();
 
@@ -721,7 +737,7 @@ export class SheetRepo {
           ],
         },
       });
-    });
+    }));
 
     invalidate(tabName);
     invalidate('audit_log');
@@ -754,7 +770,7 @@ export class SheetRepo {
       }
     }
 
-    await writeQueue.enqueue(tabName, async () => {
+    await refusedIfStale(tabName, writeQueue.enqueue(tabName, async () => {
       const sheets = await getSheetsApi();
       const spreadsheetId = getSpreadsheetId();
 
@@ -815,7 +831,7 @@ export class SheetRepo {
       }
 
       await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } });
-    });
+    }));
 
     invalidate(tabName);
     invalidate('audit_log');
@@ -847,7 +863,7 @@ export class SheetRepo {
       }
     }
 
-    const results = await writeQueue.enqueue(tabName, async () => {
+    const results = await refusedIfStale(tabName, writeQueue.enqueue(tabName, async () => {
       const sheets = await getSheetsApi();
       const spreadsheetId = getSpreadsheetId();
 
@@ -917,7 +933,7 @@ export class SheetRepo {
 
       await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } });
       return updatedRows;
-    });
+    }));
 
     invalidate(tabName);
     invalidate('audit_log');

@@ -31,12 +31,33 @@ export default function MinutesEditor({
   const toast = useToast();
   const [isPending, startTransition] = useTransition();
   const [content, setContent] = useState(initialContent);
+  // The saved text this box last took into account. The page refreshes under
+  // it -- after an action item is added, say -- and brings a newer row_version
+  // along, so an old copy could be saved over somebody else's minutes with a
+  // version that said it was current.
+  const [seen, setSeen] = useState(initialContent);
+  // What was last sent from here, so our own save coming back is not mistaken
+  // for somebody else's.
+  const [sent, setSent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const dirty = content !== initialContent;
 
+  // The saved text moved. Where nothing was typed the box follows it. Adjusted
+  // during render rather than in an effect, as in order-board.tsx.
+  const untouched = content === seen;
+  if (seen !== initialContent && (untouched || !dirty || initialContent === sent)) {
+    setSeen(initialContent);
+    if (untouched) setContent(initialContent);
+  }
+
+  // Somebody saved while this was being typed: both texts are shown, and
+  // saving over theirs is then a choice rather than an accident.
+  const theirs = seen !== initialContent && dirty && initialContent !== sent;
+
   const save = () => {
     setError(null);
+    setSent(content);
     startTransition(async () => {
       try {
         const res = await saveMinutesAction(meetingId, content, minutesId, rowVersion);
@@ -69,6 +90,24 @@ export default function MinutesEditor({
 
       {canEdit ? (
         <>
+          {theirs && (
+            <div role="status" className="p-3 text-sm rounded-lg border text-amber-800 bg-amber-50 border-amber-200 space-y-2">
+              <p>{t('minutes.newerSaved')}</p>
+              <p className="p-2 bg-white rounded border border-gray-200 text-gray-900 whitespace-pre-line break-words max-h-48 overflow-y-auto">
+                {initialContent || t('minutes.noneYet')}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setContent(initialContent);
+                  setError(null);
+                }}
+                className="btn btn-secondary"
+              >
+                {t('minutes.useNewer')}
+              </button>
+            </div>
+          )}
           <textarea
             aria-labelledby="minutes-title"
             value={content}
@@ -84,7 +123,7 @@ export default function MinutesEditor({
               disabled={isPending || !dirty}
               className="btn btn-primary"
             >
-              {isPending ? t('common.saving') : t('common.save')}
+              {isPending ? t('common.saving') : theirs ? t('minutes.saveOver') : t('common.save')}
             </button>
             <InfoTip>{t('minutes.oneRecord')}</InfoTip>
           </div>

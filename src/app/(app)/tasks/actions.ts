@@ -375,12 +375,18 @@ export async function deleteTask(taskId: string, rowVersion: number): Promise<Ac
     const subs = tasks.filter((t) => t.parent_id === taskId).length;
     if (subs > 0) throw new UserError('tasks.hasSubprojects', { n: subs });
 
-    const updates = await SheetRepo.find<TaskUpdateRecord>('task_updates');
-    for (const row of updates.filter((u) => u.task_id === taskId)) {
-      await SheetRepo.delete('task_updates', row.id, row.row_version, actor.id);
-    }
-
+    // The task first: it is the write that checks the version. Last, a board
+    // somebody had left open threw the reports away and then kept the task.
     await SheetRepo.delete('tasks', taskId, rowVersion, actor.id);
+
+    const updates = await SheetRepo.find<TaskUpdateRecord>('task_updates', { fresh: true });
+    await SheetRepo.deleteMany(
+      'task_updates',
+      updates
+        .filter((u) => u.task_id === taskId)
+        .map((u) => ({ id: u.id, expectedVersion: u.row_version })),
+      actor.id
+    );
 
     revalidateTasks();
   });

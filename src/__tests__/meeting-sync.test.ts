@@ -314,25 +314,20 @@ describe('removeMeetingEvent', () => {
     };
   }
 
-  it('deletes the event and clears the google fields', async () => {
+  // Clearing the row's google fields here moved its version on, and the delete
+  // that followed then refused itself -- every time, for every synced meeting.
+  it('deletes the event and leaves the row alone', async () => {
     mocks.deleteEvent.mockResolvedValue(undefined);
 
-    const result = await removeMeetingEvent(meeting(), 'user1');
+    const result = await removeMeetingEvent(meeting());
 
     expect(result).toMatchObject({ ok: true, action: 'deleted', eventId: 'evt1' });
-    expect(mocks.sheetUpdate).toHaveBeenCalledWith(
-      'meetings',
-      'm1',
-      { google_event_id: '', google_calendar_owner_id: '', google_synced_at: '' },
-      1,
-      'user1'
-    );
+    expect(mocks.sheetUpdate).not.toHaveBeenCalled();
   });
 
   it('returns not-linked when meeting has no event id', async () => {
     const result = await removeMeetingEvent(
-      meeting({ google_event_id: '', google_calendar_owner_id: '' }),
-      'user1'
+      meeting({ google_event_id: '', google_calendar_owner_id: '' })
     );
 
     expect(result).toMatchObject({ ok: false, reason: 'not-linked', error: 'sync.noEvent' });
@@ -341,7 +336,7 @@ describe('removeMeetingEvent', () => {
   it('returns an error outcome (never throws) when deleteEvent throws', async () => {
     mocks.deleteEvent.mockRejectedValue(new Error('Internal Server Error'));
 
-    const result = await removeMeetingEvent(meeting(), 'user1');
+    const result = await removeMeetingEvent(meeting());
 
     expect(result).toMatchObject({ ok: false, reason: 'error' });
   });

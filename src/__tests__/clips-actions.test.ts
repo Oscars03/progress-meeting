@@ -567,6 +567,16 @@ describe('deleting', () => {
     expect(store.tables.clip_series).toHaveLength(0);
   });
 
+  it('keeps every episode when the series has changed since the page was read', async () => {
+    store.tables.clip_series[0].row_version = 2;
+    const before = store.tables.clips.length;
+    signedInAs('root', 'admin');
+
+    expect(await actions.deleteSeriesAction('s1', 1)).toMatchObject({ ok: false, error: 'error.conflict' });
+    expect(store.tables.clips).toHaveLength(before);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   it('lets the author or the series keeper remove a planned episode, and nobody else', async () => {
     rowOf('e2').created_by = 'b';
     signedInAs('c');

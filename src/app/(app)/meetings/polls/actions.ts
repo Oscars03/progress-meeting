@@ -275,32 +275,51 @@ export async function confirmSlotAction(
    */
   const t = await getT();
 
-  const meeting = await SheetRepo.insert(
-    'meetings',
-    {
-      title: t('avail.meetingTitle'),
-      start_at: slot.start_at,
-      end_at: slot.end_at,
-      location: '',
-      meet_link: '',
-      status: 'scheduled',
-      recurrence_rule: '',
-      owner_id: poll.owner_id || actor.id,
-      notes: poll.note ?? '',
-    },
-    actor.id
-  );
-
-  await SheetRepo.update<AvailabilityPollRecord>(
+  // The poll is claimed before the meeting exists, under the id the meeting is
+  // about to be given. The other way round, a page with an old version of the
+  // poll created the meeting, was refused on the poll, and created another one
+  // with every further press.
+  const meetingId = crypto.randomUUID();
+  const claimed = await SheetRepo.update<AvailabilityPollRecord>(
     'availability_polls',
     pollId,
-    { status: 'closed', meeting_id: meeting.id },
+    { status: 'closed', meeting_id: meetingId },
     rowVersion,
     actor.id
   );
 
+  try {
+    await SheetRepo.insert(
+      'meetings',
+      {
+        id: meetingId,
+        title: t('avail.meetingTitle'),
+        start_at: slot.start_at,
+        end_at: slot.end_at,
+        location: '',
+        meet_link: '',
+        status: 'scheduled',
+        recurrence_rule: '',
+        owner_id: poll.owner_id || actor.id,
+        notes: poll.note ?? '',
+      },
+      actor.id
+    );
+  } catch (err) {
+    // No meeting after all, so the poll goes back to being answerable instead
+    // of pointing at one that does not exist.
+    await SheetRepo.update<AvailabilityPollRecord>(
+      'availability_polls',
+      pollId,
+      { status: poll.status, meeting_id: '' },
+      claimed.row_version,
+      actor.id
+    );
+    throw err;
+  }
+
   revalidate(pollId);
-  return { meetingId: meeting.id };
+  return { meetingId };
   });
 }
 
@@ -317,8 +336,12 @@ export async function deletePollAction(pollId: string, rowVersion: number) {
   await assertRunsThePoll(actor, mySlots);
   const slotIds = new Set(mySlots.map((s) => s.id));
 
+  // The poll first: it is the write that checks the version. Last, a page left
+  // open lost every vote and slot before being told it was out of date, and the
+  // empty poll that remained could not be deleted by its lead either.
+  await SheetRepo.delete('availability_polls', pollId, rowVersion, actor.id);
+
   // Batch delete: 1 API call per tab instead of N sequential calls.
-  // Votes first, then slots, then the poll (children before parents).
   const voteItems = votes
     .filter((v) => slotIds.has(v.slot_id))
     .map((v) => ({ id: v.id, expectedVersion: v.row_version }));
@@ -326,8 +349,6 @@ export async function deletePollAction(pollId: string, rowVersion: number) {
 
   const slotItems = mySlots.map((s) => ({ id: s.id, expectedVersion: s.row_version }));
   await SheetRepo.deleteMany('availability_slots', slotItems, actor.id);
-
-  await SheetRepo.delete('availability_polls', pollId, rowVersion, actor.id);
 
   revalidate();
   });
