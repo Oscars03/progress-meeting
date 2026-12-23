@@ -1,13 +1,17 @@
 /**
- * Fill Turso from the Google Sheet, then compare the two cell by cell.
+ * Copy everything from the database in charge to the other one, then compare
+ * the two cell by cell.
  *
- * The sheet is only ever read. Run it as often as wanted while testing: it
- * replaces everything in Turso with what the sheet holds now.
+ * Before the move the sheet is in charge: it is only read, and Turso is filled
+ * from it, as often as wanted. After the move (DB_BACKEND=turso) Turso is only
+ * read, and `--back` fills the sheet from it. Neither will run at the wrong
+ * time, because it would put an old copy over the lab's work.
  *
  *   npm run db:turso-sync                 copy, then compare
  *   npm run db:turso-sync -- --verify     compare only, change nothing
  *   npm run db:turso-sync -- --discard    copy even if Turso holds changes the
  *                                         sheet does not (a tester's, say)
+ *   npm run db:turso-sync -- --back       after the move: copy Turso to the sheet
  *
  * Needs TURSO_DATABASE_URL and TURSO_AUTH_TOKEN beside the usual sheet settings
  * in .env.local.
@@ -15,22 +19,32 @@
 import { usesTurso } from '../src/lib/db/backend';
 import { getDb } from '../src/lib/db/turso-client';
 import { TABLES } from '../src/lib/db/turso-schema';
-import { WouldEraseError, compare, copyToTurso, readSheet, readTurso } from '../src/lib/db/turso-sync';
+import { WouldEraseError, compare, copyToSheet, copyToTurso, readSheet, readTurso } from '../src/lib/db/turso-sync';
 
 async function main(): Promise<number> {
   const verifyOnly = process.argv.includes('--verify');
   const discard = process.argv.includes('--discard');
+  const back = process.argv.includes('--back');
 
-  if (usesTurso() && !verifyOnly) {
-    console.error('DB_BACKEND is turso: the app works there now, and the sheet is the older copy. Nothing was changed.');
+  if (!verifyOnly && back !== usesTurso()) {
+    console.error(
+      usesTurso()
+        ? 'DB_BACKEND is turso: the app works there now, and the sheet is the older copy. Nothing was changed. To copy Turso to the sheet, add --back.'
+        : 'DB_BACKEND is not turso: the app works on the sheet, and --back would put an older copy over it. Nothing was changed.'
+    );
     return 1;
   }
 
   const db = await getDb();
   console.log(`Turso: ${process.env.TURSO_DATABASE_URL}`);
 
+  if (!verifyOnly) {
+    if (back) await copyToSheet(await readTurso(db), { discard });
+    else await copyToTurso(db, await readSheet(), { discard });
+  }
+
+  // Both read again, so what is compared is what was stored.
   const sheet = await readSheet();
-  if (!verifyOnly) await copyToTurso(db, sheet, { discard });
 
   const turso = await readTurso(db);
   for (const table of TABLES) {
