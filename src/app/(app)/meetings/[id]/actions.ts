@@ -115,15 +115,17 @@ export async function saveMinutesAction(
         actor.id
       );
     } else {
-      await SheetRepo.insert(
+      // One agreed record per meeting. Two people may open the blank minutes at
+      // once, and the second to save is told so and shown the first's text:
+      // writing onto it replaced what somebody had just been told was saved.
+      const id = crypto.randomUUID();
+      const saved = await SheetRepo.insert(
         'minutes',
-        { meeting_id: meetingId, content, recorded_by: actor.id },
+        { id, meeting_id: meetingId, content, recorded_by: actor.id },
         actor.id,
-        // One agreed record per meeting. Two people opening the blank minutes
-        // at once must not end with one of them typing into a row nobody will
-        // ever read, so the second save writes onto the first.
-        { uniqueBy: { meeting_id: meetingId }, onConflict: 'update' }
+        { uniqueBy: { meeting_id: meetingId } }
       );
+      if (saved.id !== id && saved.content !== content) throw new UserError('error.conflict');
     }
 
     revalidate(meetingId);

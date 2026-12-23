@@ -1524,6 +1524,22 @@ describe('syncing and recording a meeting', () => {
     await expect(saveMinutesAction('m1', 'note', null, null)).resolves.toMatchObject({ ok: true });
   });
 
+  // Both opened the blank page. The second used to be written onto the first,
+  // and both were told it was saved.
+  it('does not write over minutes somebody saved while the page was blank', async () => {
+    signedInAs('lead');
+    const first = { id: 'mn1', meeting_id: 'm1', content: 'theirs', row_version: 1 };
+    insert.mockResolvedValueOnce(first);
+    await expect(saveMinutesAction('m1', 'mine', null, null)).resolves.toMatchObject({
+      ok: false,
+      error: 'error.conflict',
+    });
+
+    // The same text sent twice is one save, not a clash with itself.
+    insert.mockResolvedValueOnce(first);
+    await expect(saveMinutesAction('m1', 'theirs', null, null)).resolves.toMatchObject({ ok: true });
+  });
+
   it('refuses the lead of a different week', async () => {
     tables['week_leads'] = [{ id: 'wl2', week_key: '2026-W41', user_id: 'other', row_version: 1 }];
     signedInAs('other');
