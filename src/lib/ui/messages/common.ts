@@ -66,7 +66,7 @@ export const common = defineMessages({
     'error.signInRequired': 'กรุณาเข้าสู่ระบบก่อน',
     'error.forbidden': 'ไม่มีสิทธิ์ดำเนินการนี้',
     'error.roleRequired': 'ต้องมีสิทธิ์ระดับ {role} ขึ้นไปจึงจะดำเนินการนี้ได้ (สิทธิ์ปัจจุบัน: {current})',
-    'error.conflict': 'ข้อมูลถูกแก้ไขโดยผู้อื่นไปแล้ว กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง',
+    'error.conflict': 'มีคนแก้ข้อมูลนี้ไปก่อนแล้ว จึงยังไม่ได้บันทึก — หน้านี้แสดงข้อมูลล่าสุดแล้ว ตรวจดูแล้วลองอีกครั้ง',
     'error.notFound': 'ไม่พบข้อมูลนี้ อาจถูกลบไปแล้ว',
     // The per-person permission table -- see lib/permissions.ts.
     'perm.title': 'สิทธิ์การใช้งานรายคน',
@@ -355,7 +355,7 @@ export const common = defineMessages({
     'error.signInRequired': 'Please sign in first',
     'error.forbidden': "You don't have permission to do this",
     'error.roleRequired': 'This requires the {role} role or higher (your role: {current})',
-    'error.conflict': 'Someone else changed this in the meantime. Reload the page and try again.',
+    'error.conflict': 'Someone else changed this first, so nothing was saved. The page now shows the latest version: check it, then try again.',
     'error.notFound': 'This item was not found. It may have been deleted.',
     'perm.title': 'Permissions per person',
     'perm.open': 'Permissions',

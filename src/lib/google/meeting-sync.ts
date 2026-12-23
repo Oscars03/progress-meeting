@@ -224,23 +224,19 @@ export async function pullMeeting(
   }
 }
 
-/** Remove the Google event when a meeting is cancelled in the app. */
-export async function removeMeetingEvent(
-  meeting: MeetingRecord,
-  actorUserId: string
-): Promise<SyncOutcome> {
+/**
+ * Remove the Google event of a meeting that has been deleted in the app.
+ *
+ * Writes nothing to the meeting: its row is already gone. It used to clear the
+ * row's google fields first, which moved row_version on and made the delete
+ * that followed refuse itself.
+ */
+export async function removeMeetingEvent(meeting: MeetingRecord): Promise<SyncOutcome> {
   if (!meeting.google_event_id || !meeting.google_calendar_owner_id) {
     return { ok: false, reason: 'not-linked', error: 'sync.noEvent' };
   }
   try {
     await deleteEvent(meeting.google_calendar_owner_id, meeting.google_event_id);
-    await SheetRepo.update<MeetingRecord>(
-      'meetings',
-      meeting.id,
-      { google_event_id: '', google_calendar_owner_id: '', google_synced_at: '' },
-      meeting.row_version,
-      actorUserId
-    );
     return { ok: true, eventId: meeting.google_event_id, action: 'deleted' };
   } catch (err) {
     if (err instanceof NotConnectedError) {

@@ -12,6 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { UserError } from '../lib/user-error';
 import { weekKey } from '../lib/week';
 
 const getServerSessionMock = vi.fn();
@@ -45,7 +46,10 @@ vi.mock('../lib/db/sheet-repo', () => ({
   SheetRepo: {
     find: async (table: string) => tables[table] ?? [],
     findOne: async (table: string, id: string) =>
-      (tables[table] ?? []).find((r) => (r as { id: string }).id === id) ?? null,
+      (tables[table] ?? []).find((r) => (r as { id: string }).id === id) ??
+      // Whoever is signed in has a row, as they would in the sheet: without one
+      // requireSession takes them for somebody who has been removed.
+      (table === 'users' && id === signedIn?.id ? signedIn : null),
     insert: (...args: Parameters<typeof insert>) => insert(...args),
     update: (...args: Parameters<typeof update>) => update(...args),
     updateMany: async (
@@ -57,8 +61,12 @@ vi.mock('../lib/db/sheet-repo', () => ({
       return items.map(() => ({}));
     },
     delete: (...args: Parameters<typeof remove>) => remove(...args),
-    deleteMany: async (table: string, items: { id: string; expectedVersion: number }[]) => {
-      for (const item of items) await remove(table, item.id, item.expectedVersion);
+    deleteMany: async (
+      table: string,
+      items: { id: string; expectedVersion: number }[],
+      actorId?: string
+    ) => {
+      for (const item of items) await remove(table, item.id, item.expectedVersion, actorId);
     },
   },
 }));
@@ -103,7 +111,9 @@ function duringWeek() {
   });
 }
 
+let signedIn: { id: string; role: string; active: boolean } | null = null;
 function signedInAs(id: string, role = 'student') {
+  signedIn = { id, role, active: true };
   getServerSessionMock.mockResolvedValue({
     user: { id, name: id, email: `${id}@test.com`, role },
   });
@@ -268,6 +278,62 @@ describe('closing, confirming and deleting a poll', () => {
 
     expect(result).toMatchObject({ ok: false, error: 'avail.leadOnly' });
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  // The page was left open and the poll has changed since. These used to do
+  // the part that cannot be undone first and find out second.
+  it('creates no meeting when the poll has changed since the page was read', async () => {
+    signedInAs('lead');
+    update.mockRejectedValueOnce(new UserError('error.conflict'));
+
+    const result = await confirmSlotAction('p1', 1, 's1');
+
+    expect(result).toMatchObject({ ok: false, error: 'error.conflict' });
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('points the poll at the meeting it created', async () => {
+    signedInAs('lead');
+    const result = await confirmSlotAction('p1', 1, 's1');
+
+    const [, meeting] = insert.mock.calls.find(([table]) => table === 'meetings')!;
+    expect(meeting.id).toBeTruthy();
+    expect(result).toMatchObject({ ok: true, meetingId: meeting.id });
+    expect(update).toHaveBeenCalledWith(
+      'availability_polls',
+      'p1',
+      { status: 'closed', meeting_id: meeting.id },
+      1,
+      'lead'
+    );
+  });
+
+  it('opens the poll again when the meeting could not be created', async () => {
+    signedInAs('lead');
+    update.mockResolvedValueOnce({ row_version: 2 });
+    insert.mockRejectedValueOnce(new Error('quota'));
+
+    const result = await confirmSlotAction('p1', 1, 's1');
+
+    expect(result.ok).toBe(false);
+    expect(update).toHaveBeenLastCalledWith(
+      'availability_polls',
+      'p1',
+      { status: 'open', meeting_id: '' },
+      2,
+      'lead'
+    );
+  });
+
+  it('keeps every vote and slot when the poll has changed since the page was read', async () => {
+    tables['availability_votes'] = [{ id: 'v1', slot_id: 's1', user_id: 'lead', choice: 'yes', row_version: 1 }];
+    signedInAs('lead');
+    remove.mockRejectedValueOnce(new UserError('error.conflict'));
+
+    const result = await deletePollAction('p1', 1);
+
+    expect(result).toMatchObject({ ok: false, error: 'error.conflict' });
+    expect(remove.mock.calls.map(([table]) => table)).toEqual(['availability_polls']);
   });
 });
 
@@ -1262,6 +1328,28 @@ describe('removing a meeting', () => {
     expect(update).toHaveBeenCalledWith('topics', 't1', { meeting_id: '' }, 1, 'boss');
     expect(remove).not.toHaveBeenCalledWith('topics', 't1', expect.anything(), expect.anything());
   });
+
+  it('keeps the minutes and action items when the meeting has changed since the page was read', async () => {
+    tables['minutes'] = [{ id: 'mn1', meeting_id: 'm1', content: 'agreed', row_version: 1 }];
+    tables['action_items'] = [{ id: 'ai1', meeting_id: 'm1', title: 'do it', row_version: 1 }];
+    signedInAs('boss', 'admin');
+    remove.mockRejectedValueOnce(new UserError('error.conflict'));
+
+    const result = await deleteMeeting('m1', 1);
+
+    expect(result).toMatchObject({ ok: false, error: 'error.conflict' });
+    expect(remove.mock.calls.map(([table]) => table)).toEqual(['meetings']);
+  });
+
+  it('takes the minutes and action items with it when it does go', async () => {
+    tables['minutes'] = [{ id: 'mn1', meeting_id: 'm1', content: 'agreed', row_version: 1 }];
+    tables['action_items'] = [{ id: 'ai1', meeting_id: 'm1', title: 'do it', row_version: 1 }];
+    signedInAs('boss', 'admin');
+
+    expect((await deleteMeeting('m1', 1)).ok).toBe(true);
+    expect(remove).toHaveBeenCalledWith('minutes', 'mn1', 1, 'boss');
+    expect(remove).toHaveBeenCalledWith('action_items', 'ai1', 1, 'boss');
+  });
 });
 
 describe('moving a confirmed meeting', () => {
@@ -2114,6 +2202,16 @@ describe('removing a piece of work', () => {
     expect(remove).toHaveBeenCalledWith('task_updates', 'up1', 1, 'me');
     expect(remove).toHaveBeenCalledWith('task_updates', 'up2', 1, 'me');
     expect(remove).not.toHaveBeenCalledWith('task_updates', 'other', 1, 'me');
+  });
+
+  it('keeps the reports when the work has changed since the board was read', async () => {
+    signedInAs('me');
+    remove.mockRejectedValueOnce(new UserError('error.conflict'));
+
+    const result = await deleteTask('tk1', 2);
+
+    expect(result).toMatchObject({ ok: false, error: 'error.conflict' });
+    expect(remove.mock.calls.map(([table]) => table)).toEqual(['tasks']);
   });
 
   it('lets admin remove anything, which is the only way to clear a mistake', async () => {

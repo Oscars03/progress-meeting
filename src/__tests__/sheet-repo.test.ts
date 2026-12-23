@@ -166,6 +166,18 @@ describe('SheetRepo.find batching', () => {
     await SheetRepo.find('meta');
     expect(requests).toEqual([['meta']]);
   });
+
+  // The refusal proves the cached rows are old. Kept, they answered the reload
+  // too, and the same version was refused again for up to a minute.
+  it('reads the tab again after a write was refused as stale', async () => {
+    await SheetRepo.find('meta');
+    await expect(SheetRepo.update('meta', '1', { value: 'x' }, 99)).rejects.toThrow(ConflictError);
+    await expect(SheetRepo.delete('meta', '1', 99)).rejects.toThrow(ConflictError);
+
+    requests = [];
+    await SheetRepo.find('meta');
+    expect(requests).toEqual([['meta']]);
+  });
 });
 
 /**
