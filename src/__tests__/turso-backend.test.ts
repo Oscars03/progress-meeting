@@ -14,14 +14,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient, type Client } from '@libsql/client';
+import type { sheets_v4 } from 'googleapis';
 import { ConflictError, NotFoundError } from '../lib/db/errors';
 import { TursoBackend } from '../lib/db/turso-backend';
 import { setDb } from '../lib/db/turso-client';
 import { TABLES, applyTursoSchema, ident, insertStatements } from '../lib/db/turso-schema';
-import { WouldEraseError, compare, copyToTurso, readTurso, type Snapshot } from '../lib/db/turso-sync';
+import { WouldEraseError, compare, copyToSheet, copyToTurso, readSheet, readTurso, type Snapshot } from '../lib/db/turso-sync';
 import { SCHEMAS, type TableName } from '../lib/db/schema';
 import { trimAppLog } from '../lib/app-log-retention';
 import { toLogRow } from '../lib/app-log';
+
+const api = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('../lib/db/sheet-client', () => ({
+  getSheetsApi: async () => api.current,
+  getSpreadsheetId: () => 'fake',
+}));
 
 const folder = mkdtempSync(join(tmpdir(), 'turso-test-'));
 let db: Client;
@@ -347,5 +354,77 @@ describe('copying the sheet across', () => {
 
     await copyToTurso(db, sheet(), { discard: true });
     expect(compare(sheet(), await readTurso(db))).toEqual([]);
+  });
+});
+
+describe('copying Turso back to the sheet', () => {
+  /** As much of a spreadsheet as the copy uses: text in a grid that has an edge. */
+  let grid: Record<string, string[][]>;
+  let edge: Record<string, number>;
+  let sent: number;
+
+  beforeEach(() => {
+    grid = Object.fromEntries(TABLES.map((t) => [t, [[...SCHEMAS[t]]]]));
+    edge = Object.fromEntries(TABLES.map((t) => [t, 3]));
+    sent = 0;
+    api.current = {
+      spreadsheets: {
+        get: async () => ({
+          data: {
+            sheets: TABLES.map((title, sheetId) => ({
+              properties: { sheetId, title, gridProperties: { rowCount: edge[title] } },
+            })),
+          },
+        }),
+        values: {
+          batchGet: async ({ ranges }: { ranges: string[] }) => ({
+            data: {
+              valueRanges: ranges.map((range) => {
+                const [tab, cells] = range.split('!');
+                return { values: cells === '1:1' ? grid[tab].slice(0, 1) : grid[tab] };
+              }),
+            },
+          }),
+        },
+        batchUpdate: async ({ requestBody }: { requestBody: sheets_v4.Schema$BatchUpdateSpreadsheetRequest }) => {
+          sent++;
+          for (const { appendDimension: more, updateCells: cells } of requestBody.requests!) {
+            if (more) edge[TABLES[more.sheetId!]] += more.length!;
+            if (!cells) continue;
+            const tab = TABLES[cells.range!.sheetId!];
+            if (cells.rows!.length + 1 > edge[tab]) throw new Error(`${tab} is past the edge of the sheet`);
+            const rows = cells.rows!.map((row) => row.values!.map((v) => v.userEnteredValue?.stringValue ?? ''));
+            grid[tab] = [grid[tab][0], ...rows];
+          }
+        },
+      },
+    };
+  });
+
+  it('leaves the sheet holding exactly what Turso does', async () => {
+    grid.topics.push(['old', ...SCHEMAS.topics.slice(1).map(() => 'x')]);
+    for (const title of ['=1+1', '007', 'สวัสดี', 'TRUE']) await TursoBackend.insert('topics', { title });
+
+    await copyToSheet(await readTurso(db));
+
+    expect(compare(await readSheet(), await readTurso(db))).toEqual([]);
+    expect(grid.topics.slice(1).map((row) => row[SCHEMAS.topics.indexOf('title')])).toEqual(['=1+1', '007', 'สวัสดี', 'TRUE']);
+    // One request is what makes it all or nothing.
+    expect(sent).toBe(1);
+  });
+
+  it('refuses to erase what was written in the sheet since', async () => {
+    grid.audit_log.push(['a1', ...SCHEMAS.audit_log.slice(1).map(() => '')]);
+    await expect(copyToSheet(await readTurso(db))).rejects.toThrow(WouldEraseError);
+    expect(sent).toBe(0);
+
+    await copyToSheet(await readTurso(db), { discard: true });
+    expect(grid.audit_log).toHaveLength(1);
+  });
+
+  it('refuses a tab whose columns are not the ones it would write', async () => {
+    grid.topics[0].push('added by hand');
+    await expect(copyToSheet(await readTurso(db))).rejects.toThrow(/topics tab/);
+    expect(sent).toBe(0);
   });
 });

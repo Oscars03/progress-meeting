@@ -3,9 +3,8 @@ import type { Client } from '@libsql/client';
 /**
  * The connection to Turso.
  *
- * The two settings have the names Turso's own Vercel integration gives them,
- * so a database created there needs nothing copied by hand. A `file:` address
- * opens a database on this machine instead, which is what the tests use.
+ * The two settings have the names Turso's own guides use. A `file:` address
+ * opens a database on this machine instead, for trying things without one.
  */
 
 /** One statement and what goes in its question marks. */
