@@ -8,6 +8,7 @@ import { disconnectCalendarAction, type ConnectionStatus } from '../calendar-act
 import Spinner from '@/lib/ui/spinner';
 import { useConfirm } from '@/lib/ui/confirm';
 import { calendarAuthParams } from '@/lib/google/scopes';
+import { labStamp } from '@/lib/lab-time';
 import type { OwnCalendar } from '@/lib/google/calendar';
 import MyCalendars from './my-calendars';
 
@@ -114,7 +115,7 @@ export default function CalendarCard({
               <div className="flex gap-2">
                 <dt className="text-gray-500">เชื่อมเมื่อ:</dt>
                 <dd className="text-gray-900 tabular-nums text-xs">
-                  {status.connectedAt.slice(0, 16).replace('T', ' ')}
+                  {labStamp(status.connectedAt)}
                 </dd>
               </div>
             )}
