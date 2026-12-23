@@ -67,6 +67,8 @@ export default function WeeklyBoard({
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  /** The report the open form was filled from: its version, or null for none. */
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
   // On by default only for somebody who has work of their own to report.
   // Switched on for a student with nothing assigned, it hid every task behind
   // a page that said there was nothing to report.
@@ -88,6 +90,7 @@ export default function WeeklyBoard({
   const startEdit = (row: TaskRow) => {
     setError(null);
     setOpenId(row.id);
+    setOpenedAt(row.current?.rowVersion ?? null);
     setDraft({
       progressPct: row.rolledUp ? row.progressPct : row.current?.progressPct ?? row.progressPct,
       summary: row.current?.summary ?? '',
@@ -131,6 +134,9 @@ export default function WeeklyBoard({
           risks: draft.risks,
           nextPlan: draft.nextPlan,
           weekKey,
+          // The one on screen: either what the form was filled from, or the
+          // newer one shown above it.
+          rowVersion: row.current?.rowVersion ?? null,
         });
         if (!res.ok) {
           setError(t(res.error, res.vars));
@@ -215,6 +221,9 @@ export default function WeeklyBoard({
           {visible.map((row) => {
             const stale = staleLabel(row);
             const editing = openId === row.id;
+            // Somebody else reported on this task while the form was open.
+            const changedSince =
+              editing && row.current !== null && row.current.rowVersion !== openedAt;
 
             return (
               <li
@@ -274,7 +283,16 @@ export default function WeeklyBoard({
                   </div>
                 </div>
 
-                {row.current && !editing && (
+                {changedSince && (
+                  <p
+                    role="status"
+                    className="p-2.5 text-sm rounded-lg border bg-amber-50 text-amber-800 border-amber-200"
+                  >
+                    {t('weekly.changedSince')}
+                  </p>
+                )}
+
+                {row.current && (!editing || changedSince) && (
                   <dl className="text-sm space-y-1 pt-2 border-t border-gray-100" data-report>
                     <div className="flex gap-2">
                       <dt className="text-gray-500 shrink-0">{t('weekly.doneLabel')}</dt>
@@ -297,7 +315,7 @@ export default function WeeklyBoard({
                         rewritten but never taken back -- and since there is one
                         row per task per week, it also kept the week from ever
                         reading as "not reported yet". */}
-                    {row.editable && (
+                    {row.editable && !editing && (
                       <div className="pt-1">
                         <button
                           type="button"

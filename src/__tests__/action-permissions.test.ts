@@ -1217,7 +1217,8 @@ describe('weekly progress permissions', () => {
     summary: 'Did some work',
     risks: '',
     nextPlan: '',
-    weekKey: WEEK
+    weekKey: WEEK,
+    rowVersion: null as number | null,
   };
 
   it('allows an assignee to record their own progress', async () => {
@@ -1254,6 +1255,79 @@ describe('weekly progress permissions', () => {
     const result = await saveWeeklyUpdateAction(input);
     expect(result.ok).toBe(true);
     expect(insert).toHaveBeenCalled();
+  });
+
+  // Everybody on a task may report on it, and there is one report a week. The
+  // second to save used to replace the first without either being told.
+  describe('when somebody else has reported on the task too', () => {
+    const theirs = {
+      id: 'up1',
+      task_id: 't1',
+      week_key: WEEK,
+      progress_pct: 40,
+      summary: 'What the other one did',
+      risks: '',
+      next_plan: '',
+      row_version: 2,
+    };
+
+    it('refuses a form that was opened before there was a report', async () => {
+      tables['task_updates'] = [theirs];
+      signedInAs('student1');
+      const result = await saveWeeklyUpdateAction(input);
+
+      expect(result).toMatchObject({ ok: false, error: 'error.conflict' });
+      expect(insert).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('refuses it when both save at the same moment', async () => {
+      // Nothing there when it was read; the write finds the other's row.
+      insert.mockResolvedValueOnce(theirs);
+      signedInAs('student1');
+
+      expect(await saveWeeklyUpdateAction(input)).toMatchObject({ ok: false, error: 'error.conflict' });
+    });
+
+    it('writes against the report that was on the screen, not the newest one', async () => {
+      tables['task_updates'] = [{ ...theirs, row_version: 3 }];
+      signedInAs('student1');
+      await saveWeeklyUpdateAction({ ...input, rowVersion: 2 });
+
+      // The repo refuses this one: the row has moved on to 3.
+      expect(update).toHaveBeenCalledWith('task_updates', 'up1', expect.anything(), 2, 'student1');
+    });
+
+    it('replaces the one they have seen', async () => {
+      tables['task_updates'] = [theirs];
+      signedInAs('student1');
+      const result = await saveWeeklyUpdateAction({ ...input, rowVersion: 2 });
+
+      expect(result.ok).toBe(true);
+      expect(update).toHaveBeenCalledWith(
+        'task_updates',
+        'up1',
+        expect.objectContaining({ summary: 'Did some work', updated_by: 'student1' }),
+        2,
+        'student1'
+      );
+    });
+
+    it('takes the same report sent twice as saved', async () => {
+      tables['task_updates'] = [{ ...theirs, progress_pct: 10, summary: 'Did some work' }];
+      signedInAs('student1');
+
+      expect((await saveWeeklyUpdateAction(input)).ok).toBe(true);
+      expect(update).not.toHaveBeenCalledWith('task_updates', expect.anything(), expect.anything(), expect.anything(), expect.anything());
+    });
+
+    it('says so when the report they were editing has been deleted', async () => {
+      signedInAs('student1');
+      const result = await saveWeeklyUpdateAction({ ...input, rowVersion: 2 });
+
+      expect(result).toMatchObject({ ok: false, error: 'error.conflict' });
+      expect(insert).not.toHaveBeenCalled();
+    });
   });
 });
 
