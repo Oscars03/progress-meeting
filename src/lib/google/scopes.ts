@@ -49,11 +49,17 @@ export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
  * token, including for an account that granted these scopes before the app
  * started asking for offline access. It happens once, so the toll is fair
  * here and would not be on every sign-in.
+ *
+ * `include_granted_scopes` for the lab's own account, which holds everybody's
+ * pictures on its Drive. One connection is stored per person, so a token for
+ * the calendar alone would take the place of the one that reaches the files.
+ * It asks nothing more of anybody else: they never granted anything further.
  */
 export function calendarAuthParams(): Record<string, string> {
   return {
     prompt: 'consent',
     access_type: 'offline',
+    include_granted_scopes: 'true',
     scope: [...IDENTITY_SCOPES, ...CALENDAR_SCOPES].join(' '),
   };
 }
@@ -61,6 +67,14 @@ export function calendarAuthParams(): Record<string, string> {
 /** Whether a granted scope string carries any calendar access at all. */
 export function grantsCalendar(scope: string): boolean {
   return CALENDAR_SCOPES.some((s) => scope.includes(s));
+}
+
+/** The same grant with the calendar taken out of it. */
+export function withoutCalendar(scope: string): string {
+  return scope
+    .split(/\s+/)
+    .filter((s) => s && !CALENDAR_SCOPES.includes(s))
+    .join(' ');
 }
 
 /**
