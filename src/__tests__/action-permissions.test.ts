@@ -397,11 +397,13 @@ describe('who may answer a poll', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  // Not merely "not a voter": an account that is not active is not let in at
+  // all, whatever its session still says.
   it('refuses somebody not approved yet', async () => {
     signedInAs('gone');
     const result = await voteAction('p1', 's1', 'yes');
 
-    expect(result).toMatchObject({ ok: false, error: 'polls.error.notAVoter' });
+    expect(result).toMatchObject({ ok: false, error: 'error.signInRequired' });
     expect(insert).not.toHaveBeenCalled();
   });
 

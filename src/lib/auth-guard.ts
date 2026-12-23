@@ -84,23 +84,31 @@ async function previewCookie(): Promise<string | undefined> {
 }
 
 /**
- * The caller's own permission overrides, read from their row.
+ * The caller's row as it is now: null when there is none, undefined when it
+ * could not be read.
  *
- * One `find` per call, which the repository serves from its cache for a
- * minute -- the same read every page already makes. A row that cannot be read
- * means no override, so a sheet hiccup narrows what somebody may do rather
- * than widening it.
+ * One read per call, which the repository serves from its cache for a minute
+ * -- the same read every page already makes. The two answers are kept apart
+ * because they mean opposite things: no row is somebody who was removed, and a
+ * failed read is a database that is busy, which must not sign everybody out.
  */
-async function overridesFor(userId: string): Promise<Overrides> {
+async function currentRow(userId: string): Promise<UserRecord | null | undefined> {
   try {
-    const users = await SheetRepo.find<UserRecord>('users');
-    return parseOverrides(users.find((u) => u.id === userId)?.permissions);
+    return await SheetRepo.findOne<UserRecord>('users', userId);
   } catch {
-    return {};
+    return undefined;
   }
 }
 
-/** Resolve the caller, or throw. Every server action and route handler starts here. */
+/**
+ * Resolve the caller, or throw. Every server action and route handler starts here.
+ *
+ * The session says who they are; their row says whether they may still come in
+ * and as what. The token alone used to answer both. It lasts two days and is
+ * renewed for as long as a tab stays open, so somebody deactivated, demoted or
+ * deleted kept everything they had -- a removed admin could even have made
+ * themselves one again.
+ */
 export async function requireSession(): Promise<SessionUser> {
   const session = await getServerSession(authOptions);
   const user = session?.user;
@@ -109,8 +117,14 @@ export async function requireSession(): Promise<SessionUser> {
     throw new AuthorizationError('error.signInRequired');
   }
 
+  const row = await currentRow(user.id);
+  if (row === null || (row && row.active !== true)) {
+    throw new AuthorizationError('error.signInRequired');
+  }
+
   // An unrecognised role is treated as the least privileged, never as a pass.
-  const realRole: Role = isRole(user.role) ? user.role : 'student';
+  const storedRole = row ? row.role : user.role;
+  const realRole: Role = isRole(storedRole) ? storedRole : 'student';
 
   // Honoured for admins only, and never able to select admin, so it can lower
   // what somebody sees and never raise it. For everybody else the cookie is
@@ -122,7 +136,9 @@ export async function requireSession(): Promise<SessionUser> {
   // An admin looking through another role's eyes sees that role's defaults,
   // not their own grants -- otherwise the preview would quietly keep powers
   // the person being previewed does not have.
-  const abilities = role === realRole ? await overridesFor(user.id) : {};
+  // A row that could not be read means no override, so a sheet hiccup narrows
+  // what somebody may do rather than widening it.
+  const abilities = role === realRole ? parseOverrides(row?.permissions) : {};
 
   return {
     id: user.id,

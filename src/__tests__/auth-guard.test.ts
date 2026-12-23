@@ -19,6 +19,10 @@ const redirectMock = vi.fn((to: string) => {
 });
 vi.mock('next/navigation', () => ({ redirect: (to: string) => redirectMock(to) }));
 
+// The caller's row. A thrown error stands for a sheet that could not be read.
+const rowMock = vi.fn();
+vi.mock('../lib/db/sheet-repo', () => ({ SheetRepo: { findOne: () => rowMock() } }));
+
 const {
   requireSession,
   requirePageSession,
@@ -33,6 +37,8 @@ beforeEach(() => {
   getServerSessionMock.mockReset();
   redirectMock.mockClear();
   cookieValue = undefined;
+  rowMock.mockReset();
+  rowMock.mockRejectedValue(new Error('sheet unavailable'));
 });
 
 function session(role: string, id = 'u1') {
@@ -79,6 +85,47 @@ describe('requireSession', () => {
   it('downgrades an unrecognised role to student, the floor, rather than trusting it', async () => {
     getServerSessionMock.mockResolvedValue(session('superuser'));
     await expect(requireSession()).resolves.toMatchObject({ role: 'student' });
+  });
+});
+
+/**
+ * The session lasts two days and renews itself while a tab is open, so what it
+ * says about somebody's standing can be long out of date.
+ */
+describe('somebody whose standing has changed since they signed in', () => {
+  it('refuses an account that has been deactivated', async () => {
+    getServerSessionMock.mockResolvedValue(session('admin'));
+    rowMock.mockResolvedValue({ id: 'u1', role: 'admin', active: false });
+    await expect(requireSession()).rejects.toMatchObject({ key: 'error.signInRequired' });
+  });
+
+  it('refuses an account that has been deleted', async () => {
+    getServerSessionMock.mockResolvedValue(session('student'));
+    rowMock.mockResolvedValue(null);
+    await expect(requireSession()).rejects.toMatchObject({ key: 'error.signInRequired' });
+  });
+
+  it('sends either of them to the login form when it is a page they asked for', async () => {
+    getServerSessionMock.mockResolvedValue(session('student'));
+    rowMock.mockResolvedValue(null);
+    await expect(requirePageSession()).rejects.toThrow('REDIRECT /login');
+  });
+
+  it('takes a demoted admin for what they are now', async () => {
+    getServerSessionMock.mockResolvedValue(session('admin'));
+    rowMock.mockResolvedValue({ id: 'u1', role: 'student', active: true });
+    await expect(requireRole('admin')).rejects.toThrow(AuthorizationError);
+  });
+
+  it('lets a promotion count at once', async () => {
+    getServerSessionMock.mockResolvedValue(session('student'));
+    rowMock.mockResolvedValue({ id: 'u1', role: 'professor', active: true });
+    await expect(requireRole('professor')).resolves.toMatchObject({ role: 'professor' });
+  });
+
+  it('goes by the session while the sheet cannot be read, rather than signing everybody out', async () => {
+    getServerSessionMock.mockResolvedValue(session('professor'));
+    await expect(requireSession()).resolves.toMatchObject({ role: 'professor', abilities: {} });
   });
 });
 
