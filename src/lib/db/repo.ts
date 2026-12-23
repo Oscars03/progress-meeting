@@ -104,13 +104,8 @@ export type Repo = {
 };
 
 /**
- * The backend in use.
- *
- * Exported as a value so the assignment itself is the check: if `SheetRepo`
- * ever stops satisfying `Repo`, this line fails to compile rather than some
- * page failing at run time. A future `PgRepo` swaps in here and nowhere else.
- *
- * Existing code calls `SheetRepo` directly and there is no reason to churn
- * 228 call sites to change the name. New code can import this instead.
+ * The backend in use, under the name it ought to have. Which one that is gets
+ * decided in sheet-repo.ts, and existing code calls it `SheetRepo`; new code
+ * can import this instead.
  */
 export const repo: Repo = SheetRepo;

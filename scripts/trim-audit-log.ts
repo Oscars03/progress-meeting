@@ -27,6 +27,7 @@
  *   npm run db:trim-audit -- --days=30      a different cut-off
  */
 
+import { requireSheetsBackend } from '../src/lib/db/backend';
 import { getSheetsApi, getSpreadsheetId } from '../src/lib/db/sheet-client';
 import { SCHEMAS } from '../src/lib/db/schema';
 import { toDescendingRanges } from '../src/lib/db/row-ranges';
@@ -45,6 +46,7 @@ function parseArgs(argv: string[]): { dryRun: boolean; days: number } {
 }
 
 async function main() {
+  requireSheetsBackend();
   const { dryRun, days } = parseArgs(process.argv.slice(2));
 
   const sheets = await getSheetsApi();

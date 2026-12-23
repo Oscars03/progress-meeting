@@ -1,6 +1,9 @@
 import { after } from 'next/server';
+import { usesTurso } from './db/backend';
 import { getSheetsApi, getSpreadsheetId } from './db/sheet-client';
 import { SCHEMAS } from './db/schema';
+import { getDb } from './db/turso-client';
+import { insertStatements } from './db/turso-schema';
 
 /**
  * What went wrong, and what people were doing, kept where it can be read later.
@@ -94,12 +97,13 @@ let resolveTimer: (() => void) | null = null;
 const perEvent = new Map<string, { minuteStart: number; minute: number; dayStart: number; day: number }>();
 
 /**
- * Whether there is a sheet to write to at all.
+ * Whether there is a database to write to at all.
  *
  * Without one -- tests, a checkout with no .env.local -- the console is the
  * whole log, as it always was.
  */
 function canPersist(): boolean {
+  if (usesTurso()) return Boolean(process.env.TURSO_DATABASE_URL);
   return Boolean(process.env.SPREADSHEET_ID && process.env.SERVICE_ACCOUNT_JSON);
 }
 
@@ -336,6 +340,11 @@ function isMissingTab(error: unknown): boolean {
 }
 
 async function appendRows(rows: string[][]): Promise<void> {
+  if (usesTurso()) {
+    await (await getDb()).batch(insertStatements(TAB, rows), 'write');
+    return;
+  }
+
   const sheets = await getSheetsApi();
   const spreadsheetId = getSpreadsheetId();
 

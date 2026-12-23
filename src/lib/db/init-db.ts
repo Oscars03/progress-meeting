@@ -1,5 +1,6 @@
 import { getSheetsApi, getSpreadsheetId } from './sheet-client';
 import { SCHEMAS } from './schema';
+import { requireSheetsBackend } from './backend';
 import { hashPassword } from '../password';
 import { UserError } from '../user-error';
 
@@ -69,6 +70,7 @@ export async function getPopulatedTabs(): Promise<string[]> {
 }
 
 export async function initDatabase(options: { force?: boolean } = {}) {
+  requireSheetsBackend();
   const populated = await getPopulatedTabs();
   if (populated.length > 0 && !options.force) {
     throw new DatabaseAlreadyInitializedError(populated);

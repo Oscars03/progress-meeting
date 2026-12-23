@@ -4,12 +4,24 @@
  * Use this rather than db:init once a sheet holds data. db:init rewrites every
  * header row in place, which shifts values out from under their columns if the
  * layout has drifted; this only ever appends to the right.
+ *
+ * With DB_BACKEND=turso it adds the missing tables and columns there.
  */
+import { usesTurso } from '../src/lib/db/backend';
 import { migrateSchema, planMigration, SCHEMA_VERSION } from '../src/lib/db/migrate-schema';
+import { getDb } from '../src/lib/db/turso-client';
+import { applyTursoSchema } from '../src/lib/db/turso-schema';
 
 const dryRun = process.argv.includes('--dry-run');
 
 async function main() {
+  if (usesTurso()) {
+    if (dryRun) throw new Error('--dry-run is for the sheet; on Turso this only ever adds what is missing');
+    await applyTursoSchema(await getDb());
+    console.log('Turso has every table and column in SCHEMAS.');
+    process.exit(0);
+  }
+
   if (dryRun) {
     const plan = await planMigration();
     console.log('Dry run -- nothing will be written.');
