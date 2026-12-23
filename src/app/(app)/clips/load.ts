@@ -28,7 +28,8 @@ export type ClipData = {
 function isMissingTab(error: unknown): boolean {
   const e = error as { status?: unknown; code?: unknown; message?: unknown };
   if (e?.status === 400 || e?.code === 400) return true;
-  return typeof e?.message === 'string' && e.message.includes('Sheet is behind SCHEMAS');
+  // The sheet's own words, then Turso's.
+  return typeof e?.message === 'string' && /Sheet is behind SCHEMAS|no such (table|column)/.test(e.message);
 }
 
 /**

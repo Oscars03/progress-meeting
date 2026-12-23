@@ -5,11 +5,13 @@
  * Login compares with bcrypt only, so rows left in plaintext fail closed. Run
  * this once against any sheet seeded before hashing was introduced.
  */
+import { requireSheetsBackend } from '../src/lib/db/backend';
 import { getSheetsApi, getSpreadsheetId } from '../src/lib/db/sheet-client';
 import { SCHEMAS } from '../src/lib/db/schema';
 import { hashPassword, isHashed } from '../src/lib/password';
 
 async function main() {
+  requireSheetsBackend();
   const sheets = await getSheetsApi();
   const spreadsheetId = getSpreadsheetId();
 

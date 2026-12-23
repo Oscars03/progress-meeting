@@ -1,6 +1,7 @@
 import { getSheetsApi, getSpreadsheetId } from './sheet-client';
 import { SCHEMAS } from './schema';
-import { SheetRepo } from './sheet-repo';
+import { requireSheetsBackend } from './backend';
+import { SheetsBackend } from './sheets-backend';
 
 /**
  * Delete every data row while leaving the header rows intact.
@@ -14,6 +15,7 @@ import { SheetRepo } from './sheet-repo';
  * before calling; see clearDatabaseAction.
  */
 export async function clearDatabase(): Promise<{ clearedTabs: string[] }> {
+  requireSheetsBackend();
   const sheets = await getSheetsApi();
   const spreadsheetId = getSpreadsheetId();
 
@@ -31,7 +33,7 @@ export async function clearDatabase(): Promise<{ clearedTabs: string[] }> {
   });
 
   // Reads are memoised, so a stale cache would keep serving the deleted rows.
-  SheetRepo.clearCache();
+  SheetsBackend.clearCache();
 
   return { clearedTabs: existing };
 }

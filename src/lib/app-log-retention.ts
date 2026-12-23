@@ -1,4 +1,6 @@
+import { usesTurso } from './db/backend';
 import { getSheetsApi, getSpreadsheetId } from './db/sheet-client';
+import { getDb } from './db/turso-client';
 import { toDescendingRanges } from './db/row-ranges';
 
 /**
@@ -46,6 +48,8 @@ export function expiredLogRows(rows: string[][], now: number): number[] {
  * ones read here, so the indexes taken stay true.
  */
 export async function trimAppLog(now: number = Date.now()): Promise<{ deleted: number; kept: number }> {
+  if (usesTurso()) return trimTursoLog(now);
+
   const sheets = await getSheetsApi();
   const spreadsheetId = getSpreadsheetId();
 
@@ -69,4 +73,29 @@ export async function trimAppLog(now: number = Date.now()): Promise<{ deleted: n
     },
   });
   return { deleted: expired.length, kept };
+}
+
+/**
+ * The same rule as expiredLogRows. A date that is not one is kept, as there.
+ *
+ * The schedule that calls this is also what keeps the database in daily use:
+ * Turso is said to put a free one away after ten days without any, and the lab
+ * is quiet for longer than that between terms.
+ */
+async function trimTursoLog(now: number): Promise<{ deleted: number; kept: number }> {
+  const before = (days: number) => new Date(now - days * DAY_MS).toISOString();
+  const [gone, left] = await (await getDb()).batch(
+    [
+      {
+        // ISO dates in UTC sort as text in the order they happened.
+        sql: `DELETE FROM app_log
+          WHERE created_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*'
+            AND created_at < CASE level WHEN 'info' THEN ? WHEN 'warn' THEN ? ELSE ? END`,
+        args: [before(KEEP_DAYS.info), before(KEEP_DAYS.warn), before(KEEP_DAYS.error)],
+      },
+      'SELECT count(*) AS n FROM app_log',
+    ],
+    'write'
+  );
+  return { deleted: gone.rowsAffected, kept: Number(left.rows[0].n) };
 }

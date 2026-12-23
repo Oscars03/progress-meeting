@@ -2,6 +2,7 @@ import InfoTip from '@/lib/ui/info-tip';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requirePageSession } from '@/lib/auth-guard';
+import { sourceSheetUrl } from '@/lib/db/backend';
 import { SheetRepo } from '@/lib/db/sheet-repo';
 import type { AppLogRecord, UserRecord } from '@/lib/db/schema';
 import { getLocale, getT } from '@/lib/ui/server-i18n';
@@ -70,6 +71,7 @@ export default async function LogsSettingsPage(props: PageProps<'/settings/logs'
     return s ? `/settings/logs?${s}` : '/settings/logs';
   };
 
+  const sheetUrl = sourceSheetUrl();
   const header = (
     <div className="space-y-1">
       <div className="flex items-center gap-1.5">
@@ -78,14 +80,16 @@ export default async function LogsSettingsPage(props: PageProps<'/settings/logs'
       </div>
       <p className="text-xs text-gray-500">
         {t('logs.retention', { info: KEEP_DAYS.info, other: KEEP_DAYS.error })}{' '}
-        <a
-          href={`https://docs.google.com/spreadsheets/d/${process.env.SPREADSHEET_ID}/edit`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-blue-600 hover:underline"
-        >
-          {t('logs.openSheet')}
-        </a>
+        {sheetUrl && (
+          <a
+            href={sheetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 hover:underline"
+          >
+            {t('logs.openSheet')}
+          </a>
+        )}
       </p>
     </div>
   );
