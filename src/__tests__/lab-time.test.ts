@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { labInstant, labWallClock, formatLabTime, LAB_TIME_ZONE } from '../lib/lab-time';
+import { labInstant, labStamp, labWallClock, formatLabTime, LAB_TIME_ZONE } from '../lib/lab-time';
 import { weekKey } from '../lib/week';
 
 describe('labInstant', () => {
@@ -73,6 +73,18 @@ describe('labWallClock', () => {
     const lab = labWallClock(new Date('2026-09-28T01:00:00.000Z'));
     expect(lab.getUTCHours()).toBe(8);
     expect(lab.getUTCDate()).toBe(28);
+  });
+});
+
+describe('labStamp', () => {
+  it('gives the hour in the lab, and the lab\'s day once that has turned', () => {
+    expect(labStamp('2026-12-23T15:00:12.345Z')).toBe('2026-12-23 22:00');
+    expect(labStamp('2026-12-31T18:30:00.000Z')).toBe('2027-01-01 01:30');
+  });
+
+  it('gives nothing for a time that is not one', () => {
+    expect(labStamp('')).toBe('');
+    expect(labStamp('not a time')).toBe('');
   });
 });
 

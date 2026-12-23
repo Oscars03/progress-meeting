@@ -67,6 +67,18 @@ export function labDay(instant: Date): string {
   return labWallClock(instant).toISOString().slice(0, 10);
 }
 
+/**
+ * When something last happened, in the lab's zone: "2026-12-23 22:00".
+ *
+ * Cutting the stored text down to this shape instead shows UTC, seven hours
+ * early -- which is what the two Google Calendar cards did.
+ */
+export function labStamp(iso: string): string {
+  const instant = new Date(iso);
+  if (Number.isNaN(instant.getTime())) return '';
+  return labWallClock(instant).toISOString().slice(0, 16).replace('T', ' ');
+}
+
 /** A stored instant as the lab reads it, e.g. "พฤ. 25 ก.ย. 08:00". */
 export function formatLabTime(iso: string, locale: string): string {
   const instant = new Date(iso);

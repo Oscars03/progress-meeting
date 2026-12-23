@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { pullMeetingAction, pushMeetingAction } from '../../calendar-actions';
 import { usePrefs } from '@/lib/ui/prefs';
 import { useToast } from '@/lib/ui/toast';
+import { labStamp } from '@/lib/lab-time';
 import type { TranslationKey } from '@/lib/ui/i18n';
 import type { SyncField } from '@/lib/google/meeting-sync';
 
@@ -132,7 +133,7 @@ export default function CalendarSync({
 
         {syncedAt && (
           <span className="text-xs text-gray-500 tabular-nums">
-            {t('sync.lastSynced', { at: syncedAt.slice(0, 16).replace('T', ' ') })}
+            {t('sync.lastSynced', { at: labStamp(syncedAt) })}
           </span>
         )}
       </div>
