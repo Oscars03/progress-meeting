@@ -19,6 +19,7 @@ import {
 import { Avatar } from '@/lib/ui/avatar';
 import { labWallClock } from '@/lib/lab-time';
 import { weekKey } from '@/lib/week';
+import type { TranslationKey } from '@/lib/ui/i18n';
 import { weekAvailabilityAction, type WeekAvailability } from '../../calendar-actions';
 import { rescheduleMeetingAction } from '../actions';
 import { createPollAction } from './actions';
@@ -124,10 +125,13 @@ export default function WeekAvailabilityGrid({
   const [error, setErrorText] = useState('');
   /** The open poll that already asks for the hours just picked, when that is why it was refused. */
   const [existingPollId, setExistingPollId] = useState('');
+  /** A meeting just moved here whose Google event still has the old time, and why. */
+  const [notOnGoogle, setNotOnGoogle] = useState<{ meetingId: string; reason: TranslationKey } | null>(null);
   // Any new message replaces the old one, link included.
   const setError = (text: string) => {
     setErrorText(text);
     setExistingPollId('');
+    setNotOnGoogle(null);
   };
   const [isPending, startTransition] = useTransition();
   const [asking, setAsking] = useState(false);
@@ -304,6 +308,7 @@ export default function WeekAvailabilityGrid({
       }
       setEditing(false);
       setSelected(null);
+      if (result.notOnGoogle) setNotOnGoogle({ meetingId: meeting.id, reason: result.notOnGoogle });
       setData(await weekAvailabilityAction(data.weekStart));
       router.refresh();
     });
@@ -404,6 +409,20 @@ export default function WeekAvailabilityGrid({
       </div>
 
       {!selected && errorNotice}
+
+      {/* Amber: the move itself was saved. What is left is one press on the
+          meeting's own page, so that is where the link goes. */}
+      {notOnGoogle && (
+        <div
+          role="status"
+          className="p-2.5 text-sm rounded-lg border bg-amber-50 text-amber-800 border-amber-200"
+        >
+          {t('avail.movedNotOnGoogle', { reason: t(notOnGoogle.reason) })}{' '}
+          <Link href={`/meetings/${notOnGoogle.meetingId}`} className="font-medium underline">
+            {t('avail.openToSend')}
+          </Link>
+        </div>
+      )}
 
       {/* Blocks, not cells. The old grid drew one button per half hour per
           day -- 196 of them, each carrying a headcount, and a column would

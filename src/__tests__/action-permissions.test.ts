@@ -1473,6 +1473,27 @@ describe('moving a confirmed meeting', () => {
     expect(update).toHaveBeenCalled();
   });
 
+  it('says so when Google still has the old time', async () => {
+    // On Google already, on the calendar of somebody no longer connected.
+    Object.assign(tables['meetings'][0] as object, {
+      google_event_id: 'ev1',
+      google_calendar_owner_id: 'gone',
+    });
+    signedInAs('lead');
+    const result = await rescheduleMeetingAction('m1', sameDay('13:00', '14:00'), 1);
+
+    // Saved all the same: a calendar must not undo a move the app accepted.
+    expect(result).toMatchObject({ ok: true, notOnGoogle: 'calendar.ownerNotConnected' });
+    expect(update).toHaveBeenCalledWith('meetings', 'm1', expect.anything(), 1, 'lead');
+  });
+
+  it('says nothing about Google for a meeting that was never sent there', async () => {
+    signedInAs('lead');
+    const result = await rescheduleMeetingAction('m1', sameDay('13:00', '14:00'), 1);
+
+    expect(result).toEqual({ ok: true });
+  });
+
   it('refuses a member who does not hold that week, and writes nothing', async () => {
     signedInAs('other');
     const result = await rescheduleMeetingAction('m1', sameDay('13:00', '14:00'), 1);
