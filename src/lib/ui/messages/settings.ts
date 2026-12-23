@@ -55,6 +55,7 @@ export const settings = {
     'preview.banner': 'กำลังดูในมุมมอง: {role}',
     'preview.stop': 'กลับไปเป็นผู้ดูแลระบบ',
 
+    'settings.sheetOnly': 'ใช้ได้เฉพาะตอนที่ฐานข้อมูลยังเป็น Google Sheets',
     'settings.dbAlreadyInitialized': 'ฐานข้อมูลมีข้อมูลอยู่แล้วใน: {tabs}',
     'settings.personalSchedule': 'เพิ่มเวลาไม่ว่างเอง',
     'settings.personalScheduleDesc': 'หากคุณไม่เชื่อม Google Calendar สามารถเพิ่มช่วงเวลาที่คุณไม่ว่างด้วยตัวเองได้ที่นี่ เพื่อให้ระบบคำนวณตารางเวลาที่ตรงกันได้อย่างถูกต้อง',
@@ -206,6 +207,7 @@ export const settings = {
     'preview.banner': 'Viewing as: {role}',
     'preview.stop': 'Back to admin',
 
+    'settings.sheetOnly': 'This only applies while the database is the Google Sheet.',
     'settings.dbAlreadyInitialized': 'Database already holds data in: {tabs}',
     'settings.personalSchedule': 'Add your busy times',
     'settings.personalScheduleDesc': 'If you haven’t connected Google Calendar, add your busy times here so the app can find a time that works for everyone.',

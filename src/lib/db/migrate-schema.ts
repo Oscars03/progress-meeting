@@ -1,6 +1,6 @@
 import { getSheetsApi, getSpreadsheetId } from './sheet-client';
 import { SCHEMAS, type TableName } from './schema';
-import { SheetRepo } from './sheet-repo';
+import { SheetsBackend } from './sheets-backend';
 
 /**
  * Bump whenever SCHEMAS changes. Stored in the `meta` tab so a sheet can say
@@ -78,7 +78,7 @@ export async function planMigration(): Promise<MigrationPlan> {
 
 async function readVersion(): Promise<number | null> {
   try {
-    const rows = await SheetRepo.getRawValues('meta');
+    const rows = await SheetsBackend.getRawValues('meta');
     if (rows.length <= 1) return null;
     const headers = rows[0];
     const keyIdx = headers.indexOf('key');
@@ -94,7 +94,7 @@ async function readVersion(): Promise<number | null> {
 }
 
 async function writeVersion(version: number, actorId: string): Promise<void> {
-  const rows = await SheetRepo.getRawValues('meta');
+  const rows = await SheetsBackend.getRawValues('meta');
   const headers = rows[0] ?? [];
   const keyIdx = headers.indexOf('key');
   const existing =
@@ -105,11 +105,11 @@ async function writeVersion(version: number, actorId: string): Promise<void> {
   if (existing) {
     const versionIdx = headers.indexOf('row_version');
     const current = Number.parseInt(existing[versionIdx], 10) || 1;
-    await SheetRepo.update('meta', existing[0], { value: String(version) }, current, actorId);
+    await SheetsBackend.update('meta', existing[0], { value: String(version) }, current, actorId);
     return;
   }
 
-  await SheetRepo.insert('meta', { key: VERSION_KEY, value: String(version) }, actorId);
+  await SheetsBackend.insert('meta', { key: VERSION_KEY, value: String(version) }, actorId);
 }
 
 /**
@@ -207,9 +207,9 @@ export async function migrateSchema(
     });
   }
 
-  SheetRepo.clearCache();
+  SheetsBackend.clearCache();
   await writeVersion(SCHEMA_VERSION, actorId);
-  SheetRepo.clearCache();
+  SheetsBackend.clearCache();
 
   return { ...plan, applied: true, fromVersion, toVersion: SCHEMA_VERSION };
 }

@@ -28,6 +28,8 @@ export type ClipData = {
 function isMissingTab(error: unknown): boolean {
   const e = error as { status?: unknown; code?: unknown; message?: unknown };
   if (e?.status === 400 || e?.code === 400) return true;
+  // Postgres: no such table, no such column.
+  if (e?.code === '42P01' || e?.code === '42703') return true;
   return typeof e?.message === 'string' && e.message.includes('Sheet is behind SCHEMAS');
 }
 

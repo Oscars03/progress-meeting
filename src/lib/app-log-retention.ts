@@ -1,3 +1,5 @@
+import { usesPostgres } from './db/backend';
+import { getDb } from './db/pg-client';
 import { getSheetsApi, getSpreadsheetId } from './db/sheet-client';
 import { toDescendingRanges } from './db/row-ranges';
 
@@ -46,6 +48,8 @@ export function expiredLogRows(rows: string[][], now: number): number[] {
  * ones read here, so the indexes taken stay true.
  */
 export async function trimAppLog(now: number = Date.now()): Promise<{ deleted: number; kept: number }> {
+  if (usesPostgres()) return trimPgLog(now);
+
   const sheets = await getSheetsApi();
   const spreadsheetId = getSpreadsheetId();
 
@@ -69,4 +73,20 @@ export async function trimAppLog(now: number = Date.now()): Promise<{ deleted: n
     },
   });
   return { deleted: expired.length, kept };
+}
+
+/** The same rule as expiredLogRows. A date that is not one is kept, as there. */
+async function trimPgLog(now: number): Promise<{ deleted: number; kept: number }> {
+  const before = (days: number) => new Date(now - days * DAY_MS).toISOString();
+  const db = await getDb();
+  // ISO dates in UTC sort as text in the order they happened.
+  const gone = await db.query(
+    `DELETE FROM app_log
+      WHERE created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+        AND created_at < CASE level WHEN 'info' THEN $1 WHEN 'warn' THEN $2 ELSE $3 END
+      RETURNING id`,
+    [before(KEEP_DAYS.info), before(KEEP_DAYS.warn), before(KEEP_DAYS.error)]
+  );
+  const left = await db.query('SELECT count(*)::int AS n FROM app_log');
+  return { deleted: gone.rows.length, kept: Number(left.rows[0].n) };
 }

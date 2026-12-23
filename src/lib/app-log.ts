@@ -1,4 +1,7 @@
 import { after } from 'next/server';
+import { usesPostgres } from './db/backend';
+import { getDb } from './db/pg-client';
+import { insertCells } from './db/pg-schema';
 import { getSheetsApi, getSpreadsheetId } from './db/sheet-client';
 import { SCHEMAS } from './db/schema';
 
@@ -94,12 +97,13 @@ let resolveTimer: (() => void) | null = null;
 const perEvent = new Map<string, { minuteStart: number; minute: number; dayStart: number; day: number }>();
 
 /**
- * Whether there is a sheet to write to at all.
+ * Whether there is a database to write to at all.
  *
  * Without one -- tests, a checkout with no .env.local -- the console is the
  * whole log, as it always was.
  */
 function canPersist(): boolean {
+  if (usesPostgres()) return Boolean(process.env.DATABASE_URL);
   return Boolean(process.env.SPREADSHEET_ID && process.env.SERVICE_ACCOUNT_JSON);
 }
 
@@ -336,6 +340,8 @@ function isMissingTab(error: unknown): boolean {
 }
 
 async function appendRows(rows: string[][]): Promise<void> {
+  if (usesPostgres()) return insertCells(await getDb(), TAB, rows);
+
   const sheets = await getSheetsApi();
   const spreadsheetId = getSpreadsheetId();
 
