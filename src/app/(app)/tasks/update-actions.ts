@@ -23,6 +23,12 @@ function clampPct(value: unknown): number {
  * than appending, so a task cannot show two different figures for the same
  * week and the history stays one row per week per task.
  *
+ * Several people may report on one task -- everybody it is assigned to, and the
+ * week's lead -- so replacing is only for the report the person had in front of
+ * them. `rowVersion` says which that was, or null when the week had none. One
+ * written or changed since is a conflict: it used to be replaced, and the first
+ * person had already been told theirs was saved.
+ *
  * The task's own progress_pct is kept in step, because that is what the board
  * and the dashboard read -- otherwise the weekly report and the board would
  * disagree about the same task.
@@ -34,6 +40,7 @@ export async function saveWeeklyUpdateAction(input: {
   risks: string;
   nextPlan: string;
   weekKey?: string;
+  rowVersion: number | null;
 }): Promise<ActionResult> {
   return toResult(() => saveWeeklyUpdate(input));
 }
@@ -45,6 +52,7 @@ async function saveWeeklyUpdate(input: {
   risks: string;
   nextPlan: string;
   weekKey?: string;
+  rowVersion: number | null;
 }) {
   const actor = await requireSession();
 
@@ -88,25 +96,41 @@ async function saveWeeklyUpdate(input: {
     updated_by: actor.id,
   };
 
+  // The same words sent twice -- a second press, an answer that got lost -- are
+  // saved already, not a conflict.
+  const alreadySaved = (row: TaskUpdateRecord) =>
+    row.summary === fields.summary &&
+    (row.risks ?? '') === fields.risks &&
+    (row.next_plan ?? '') === fields.next_plan &&
+    clampPct(row.progress_pct) === progress;
+
   if (existing) {
-    await SheetRepo.update<TaskUpdateRecord>(
-      'task_updates',
-      existing.id,
-      fields,
-      existing.row_version,
-      actor.id
-    );
+    if (!alreadySaved(existing)) {
+      if (input.rowVersion === null) throw new UserError('error.conflict');
+      await SheetRepo.update<TaskUpdateRecord>(
+        'task_updates',
+        existing.id,
+        fields,
+        input.rowVersion,
+        actor.id
+      );
+    }
   } else {
-    await SheetRepo.insert(
+    // The report on their screen has been deleted since.
+    if (input.rowVersion !== null) throw new UserError('error.conflict');
+
+    // One row per task per week, checked again inside the write: somebody else
+    // may be saving the first report of the week at this same moment.
+    const id = crypto.randomUUID();
+    const saved = await SheetRepo.insert(
       'task_updates',
-      { task_id: taskId, week_key: key, ...fields },
+      { id, task_id: taskId, week_key: key, ...fields },
       actor.id,
-      // One row per task per week. If this week's row turns out to exist
-      // already, what was just written is the newer account of the week and
-      // belongs in it -- silently keeping the older one would lose the report
-      // while the screen said it was saved.
-      { uniqueBy: { task_id: taskId, week_key: key }, onConflict: 'update' }
+      { uniqueBy: { task_id: taskId, week_key: key } }
     );
+    if (saved.id !== id && !alreadySaved(saved as unknown as TaskUpdateRecord)) {
+      throw new UserError('error.conflict');
+    }
   }
 
   // Only this week's figure is the task's *current* progress. Correcting an
