@@ -1391,6 +1391,43 @@ describe('removing a meeting', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
+  describe('when its event is in Google Calendar', () => {
+    const onGoogle = (fields: object = {}) => {
+      tables['meetings'] = [
+        {
+          ...(tables['meetings'][0] as object),
+          google_event_id: 'ev1',
+          google_calendar_owner_id: 'gone',
+          ...fields,
+        },
+      ];
+    };
+
+    it('says so when the event could not be removed, and still removes the meeting', async () => {
+      onGoogle();
+      signedInAs('lead');
+      const result = await deleteMeeting('m1', 1);
+
+      expect(result).toMatchObject({ ok: true, stillOnGoogle: 'calendar.ownerNotConnected' });
+      expect(remove).toHaveBeenCalledWith('meetings', 'm1', 1, 'lead');
+    });
+
+    it('tells the owner of the event that it is their own calendar', async () => {
+      onGoogle({ google_calendar_owner_id: 'lead' });
+      signedInAs('lead');
+
+      expect(await deleteMeeting('m1', 1)).toMatchObject({ ok: true, stillOnGoogle: 'calendar.notConnected' });
+    });
+
+    it('says nothing for one that never reached Google, or that Google already dropped', async () => {
+      signedInAs('lead');
+      expect(await deleteMeeting('m1', 1)).toEqual({ ok: true });
+
+      onGoogle({ status: 'cancelled' });
+      expect(await deleteMeeting('m1', 1)).toEqual({ ok: true });
+    });
+  });
+
   it('detaches a topic from the meeting instead of deleting it', async () => {
     tables['topics'] = [
       { id: 't1', title: 'My topic', meeting_id: 'm1', owner_id: 'other', row_version: 1 },
@@ -1642,6 +1679,56 @@ describe('syncing and recording a meeting', () => {
     await expect(saveMinutesAction('m1', 'note', null, null)).resolves.toMatchObject({
       ok: false,
       error: 'avail.leadOnly',
+    });
+  });
+
+  // 'lead' booked it for WEEK and it was moved to the Monday after, which is
+  // 'other's week.
+  describe('once it has been moved into the week after', () => {
+    beforeEach(() => {
+      tables['meetings'] = [
+        {
+          ...(tables['meetings'][0] as object),
+          start_at: '2026-10-05T03:00:00.000Z',
+          end_at: '2026-10-05T04:00:00.000Z',
+        },
+      ];
+      tables['week_leads'] = [
+        { id: 'wl1', week_key: WEEK, user_id: 'lead', row_version: 1 },
+        { id: 'wl2', week_key: '2026-W41', user_id: 'other', row_version: 1 },
+      ];
+    });
+
+    it('still lets the lead whose meeting it is write the minutes', async () => {
+      signedInAs('lead');
+      await expect(saveMinutesAction('m1', 'we decided things', null, null)).resolves.toMatchObject({ ok: true });
+    });
+
+    it('lets the lead of the week it is now in write them too, and nobody else', async () => {
+      signedInAs('other');
+      await expect(saveMinutesAction('m1', 'note', null, null)).resolves.toMatchObject({ ok: true });
+
+      signedInAs('third');
+      await expect(saveMinutesAction('m1', 'note', null, null)).resolves.toMatchObject({
+        ok: false,
+        error: 'avail.leadOnly',
+      });
+    });
+
+    it('leaves deleting it and sending it to Google with the week it is now in', async () => {
+      signedInAs('lead');
+      await expect(deleteMeeting('m1', 1)).resolves.toMatchObject({ ok: false, error: 'avail.leadOnly' });
+      await expect(pushMeetingAction('m1')).resolves.toMatchObject({ ok: false, error: 'avail.leadOnly' });
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('does not give it to a lead who did not book it', async () => {
+      tables['meetings'] = [{ ...(tables['meetings'][0] as object), owner_id: 'boss' }];
+      signedInAs('lead');
+      await expect(saveMinutesAction('m1', 'note', null, null)).resolves.toMatchObject({
+        ok: false,
+        error: 'avail.leadOnly',
+      });
     });
   });
 

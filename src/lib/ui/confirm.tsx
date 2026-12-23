@@ -29,6 +29,8 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   /** Destructive: a red confirm button, and focus starts on cancel. */
   danger?: boolean;
+  /** Only to be read, with nothing to choose: one button, no cancel. */
+  noticeOnly?: boolean;
 };
 
 type Ask = (message: string, options?: ConfirmOptions) => Promise<boolean>;
@@ -103,14 +105,16 @@ function ConfirmDialog({ question, onAnswer }: { question: Question; onAnswer: (
             {message}
           </p>
           <div className="mt-6 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => onAnswer(false)}
-              data-autofocus={options.danger ? '' : undefined}
-              className="btn btn-secondary"
-            >
-              {t('common.cancel')}
-            </button>
+            {!options.noticeOnly && (
+              <button
+                type="button"
+                onClick={() => onAnswer(false)}
+                data-autofocus={options.danger ? '' : undefined}
+                className="btn btn-secondary"
+              >
+                {t('common.cancel')}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onAnswer(true)}

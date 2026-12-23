@@ -205,14 +205,18 @@ export default function CalendarView({
     // Nothing followed it, because the click handler cancels the default, but
     // it is there in the markup and a middle-click would have taken it.
     const link = safeHttpUrl(m.meet_link);
+    // Kept on the calendar, since its minutes hang off it, but it must not
+    // read as a meeting to turn up to: said in words, and in grey.
+    const cancelled = m.status === 'cancelled';
+    const title = m.owner_name ? `[${m.owner_name}] ${m.title}` : m.title;
 
     allEvents.push({
       id: m.id,
-      title: m.owner_name ? `[${m.owner_name}] ${m.title}` : m.title,
+      title: cancelled ? `${t('meeting.cancelled')}: ${title}` : title,
       start: m.start_at,
       end: m.end_at,
       ...(link ? { url: link } : {}),
-      classNames: ['cal-ev', 'cal-ev-meeting'],
+      classNames: ['cal-ev', 'cal-ev-meeting', ...(cancelled ? ['cal-ev-cancelled'] : [])],
       extendedProps: { type: 'meeting', meetLink: link ?? '' }
     });
   });
@@ -347,7 +351,9 @@ export default function CalendarView({
       if (!Number.isNaN(a) && !Number.isNaN(b) && b > a && who) busy.push({ from: a, to: b, who });
     };
 
-    meetings.forEach((m) => push(m.start_at, m.end_at, m.owner_name || 'meeting'));
+    meetings.forEach((m) => {
+      if (m.status !== 'cancelled') push(m.start_at, m.end_at, m.owner_name || 'meeting');
+    });
     personalEvents.forEach((pe) => {
       if (onlyMine && pe.user_id !== currentUserId) return;
       push(pe.start_at, pe.end_at, pe.user_name || pe.user_id);

@@ -352,6 +352,15 @@ body {
   --ev-ink: #ffffff;
   --ev-edge: #1e3a8a;
 }
+/* A cancelled meeting: grey with a broken edge, next to the solid blue. */
+.cal-ev-meeting.cal-ev-cancelled {
+  --ev-bg: #f1f5f9;
+  --ev-ink: #475569;
+  --ev-edge: #94a3b8;
+}
+.fc .fc-event.cal-ev-cancelled {
+  border-left-style: dashed;
+}
 .cal-ev-mine {
   --ev-bg: #fee2e2;
   --ev-ink: #7f1d1d;
@@ -777,6 +786,11 @@ body {
   --ev-bg: #2563eb;
   --ev-ink: #ffffff;
   --ev-edge: #93c5fd;
+}
+:root[data-theme='dark'] .cal-ev-meeting.cal-ev-cancelled {
+  --ev-bg: #303036;
+  --ev-ink: #c3c7cf;
+  --ev-edge: #94a3b8;
 }
 :root[data-theme='dark'] .cal-ev-mine {
   --ev-bg: #5a2424;

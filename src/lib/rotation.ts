@@ -19,7 +19,7 @@
 
 import type { MeetingRecord, TermBreakRecord, UserRecord, WeekLeadRecord } from './db/schema';
 import { weekKey, nextWeekKey, previousWeekKey, weekStartDate } from './week';
-import { labDay } from './lab-time';
+import { labDay, labInstant } from './lab-time';
 import { breakForWeek } from './term-breaks';
 
 /**
@@ -294,6 +294,26 @@ export function slippedIn(meeting: MeetingRecord, leads: WeekLeadRecord[]): bool
   const week = weekKey(start);
   if (isWeekLead(leads, week, meeting.owner_id)) return false;
   return isWeekLead(leads, previousWeekKey(week), meeting.owner_id);
+}
+
+/**
+ * Whether this caller runs this meeting, and so writes its record: the lead of
+ * the week it falls in, or the lead whose own meeting it is when it slipped
+ * past the end of their week.
+ *
+ * Judged on the week alone, a lead whose meeting was moved to the Monday after
+ * was refused the minutes of the meeting they ran. Moving, deleting and
+ * sending one to Google still follow the week: that is its lead's schedule.
+ */
+export function runsMeeting(
+  actor: LeadActor,
+  meeting: MeetingRecord,
+  leads: WeekLeadRecord[]
+): boolean {
+  const start = labInstant(meeting.start_at);
+  if (!start) return false;
+  if (actsAsWeekLead(actor, leads, weekKey(start))) return true;
+  return meeting.owner_id === actor.id && slippedIn(meeting, leads);
 }
 
 /**
